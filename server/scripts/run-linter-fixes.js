@@ -18,7 +18,7 @@ if (!process.env.DATABASE_URL && !process.env.DIRECT_URL) {
         process.loadEnvFile(envRootPath);
       }
     }
-  } catch (e) {
+  } catch {
     // Ignore error
   }
 }
