@@ -94,6 +94,68 @@ describe('ReviewService', () => {
 
       expect(result.canReview).toBe(true);
     });
+
+    it('should return true for paid COMPLETED auctions', async () => {
+      (prisma!.auction.findUnique as any).mockResolvedValue({
+        id: 'auction-456',
+        status: 'COMPLETED',
+        winnerId: 'user-456',
+        sellerId: 'seller-789',
+      });
+      (prisma!.review.findUnique as any).mockResolvedValue(null);
+
+      const result = await ReviewService.canReview('auction-456', 'user-456');
+
+      expect(result.canReview).toBe(true);
+    });
+  });
+
+  describe('createReview', () => {
+    it('should persist comment on COMPLETED auction', async () => {
+      (prisma!.auction.findUnique as any).mockResolvedValue({
+        id: 'auction-456',
+        status: 'COMPLETED',
+        winnerId: 'user-456',
+        sellerId: 'seller-789',
+        seller: {},
+        winner: {},
+      });
+      (prisma!.review.findUnique as any).mockResolvedValue(null);
+      (prisma!.review.aggregate as any).mockResolvedValue({ _avg: { rating: 5 } });
+      (prisma!.review.create as any).mockResolvedValue({
+        id: 'rev-1',
+        auctionId: 'auction-456',
+        reviewerId: 'user-456',
+        revieweeId: 'seller-789',
+        rating: 5,
+        comment: 'Świetny hodowca!',
+        createdAt: new Date('2025-01-01T00:00:00Z'),
+        updatedAt: new Date('2025-01-01T00:00:00Z'),
+        reviewer: {
+          id: 'user-456',
+          first_name: 'Jan',
+          last_name: 'Kowalski',
+          avatarUrl: null,
+        },
+      });
+
+      const created = await ReviewService.createReview({
+        auctionId: 'auction-456',
+        reviewerId: 'user-456',
+        revieweeId: 'seller-789',
+        rating: 5,
+        comment: '  Świetny hodowca!  ',
+      });
+
+      expect(prisma!.review.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            comment: 'Świetny hodowca!',
+          }),
+        }),
+      );
+      expect(created.comment).toBe('Świetny hodowca!');
+    });
   });
 
   describe('getSellerReviews', () => {

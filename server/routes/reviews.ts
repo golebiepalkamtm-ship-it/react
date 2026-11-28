@@ -1,13 +1,21 @@
 import express, { type Router } from 'express';
+import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
+import { validate } from '../middleware/validation.js';
 import ReviewService from '../services/ReviewService.js';
 import { prisma } from '../lib/db.js';
 
 const router: Router = express.Router();
 
+const createReviewSchema = z.object({
+  auctionId: z.string().uuid('Invalid auction ID'),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().max(2000).optional(),
+});
+
 // Wystaw recenzję
-router.post('/', authMiddleware, async (req: AuthenticatedRequest, res) => {
+router.post('/', authMiddleware, validate(createReviewSchema, { sanitize: true }), async (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.user?.id ?? req.user?.uid;
     if (!userId) return res.status(401).json({ error: 'Invalid user payload' });

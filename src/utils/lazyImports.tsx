@@ -19,12 +19,8 @@ export const LazyAdmin = lazy(() => import("@/pages/Admin"));
 export const LazyChampionsGallery = lazy(
   () => import("@/pages/ChampionsGallery"),
 );
-export const LazyAgentDesktop = lazy(() => import("@/pages/AgentDesktop"));
 export const LazyAuth = lazy(() => import("@/pages/Auth"));
 export const LazyHomePage = lazy(() => import("@/pages/HomePage"));
-export const LazyHomePagePremium = lazy(
-  () => import("@/pages/HomePagePremium"),
-);
 export const LazyTerms = lazy(() => import("@/pages/Terms"));
 export const LazyPrivacy = lazy(() => import("@/pages/Privacy"));
 

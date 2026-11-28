@@ -23,8 +23,12 @@ import {
 } from "../schemas/auctionSchemas.js";
 import { cache } from "../lib/cache.js";
 import { prisma, supabase } from "../lib/db.js";
-import { hasCompletePayout, PAYOUT_REQUIRED_ERROR } from "../utils/sellerPayout.js";
+import {
+  CONNECT_REQUIRED_ERROR,
+  isSellerReadyForPayouts,
+} from "../services/PaymentSettlementService.js";
 import { auctionService } from "../services/AuctionService.js";
+import { getPlatformSettings } from "../lib/platformSettings.js";
 import { Prisma } from "@prisma/client";
 import {
   AuctionErrorCodes,
@@ -534,19 +538,51 @@ router.post(
           .json({ error: "Błąd połączenia z bazą danych." });
 
       if (role !== "ADMIN") {
+        const settings = await getPlatformSettings();
+        if (settings.maintenance) {
+          return res.status(503).json({
+            error: "Platforma jest tymczasowo w trybie konserwacji.",
+            code: "MAINTENANCE_MODE",
+          });
+        }
+        const starting = req.body?.startingPrice;
+        if (
+          starting !== undefined &&
+          starting !== null &&
+          Number(starting) > 0 &&
+          Number(starting) < settings.minBid
+        ) {
+          return res.status(400).json({
+            error: `Cena wywoławcza nie może być niższa niż minimalna kwota (${settings.minBid} PLN).`,
+            code: "MIN_BID_NOT_MET",
+          });
+        }
+        if (typeof (prisma.auction as any).count === "function") {
+          const activeCount = await prisma.auction.count({
+            where: {
+              sellerId: userId,
+              status: { in: ["ACTIVE", "WAITING_FOR_FEE"] },
+            },
+          });
+          if (activeCount >= settings.maxAuctions) {
+            return res.status(400).json({
+              error: `Osiągnięto limit jednoczesnych aukcji (${settings.maxAuctions}).`,
+              code: "MAX_AUCTIONS_REACHED",
+            });
+          }
+        }
+      }
+
+      // Wypłaty są automatyczne – sprzedający musi mieć podłączone konto
+      // Stripe, które może przyjmować przelewy.
+      if (role !== "ADMIN") {
         const seller = await prisma.user.findUnique({
           where: { id: userId },
-          select: {
-            role: true,
-            payoutMethod: true,
-            payoutIban: true,
-            payoutPhone: true,
-            phone: true,
-          },
+          select: { role: true, stripeConnectId: true },
         });
-        if (!hasCompletePayout(seller)) {
+        if (!(await isSellerReadyForPayouts(seller))) {
           return res.status(400).json({
-            error: PAYOUT_REQUIRED_ERROR,
+            error: CONNECT_REQUIRED_ERROR,
             code: "PAYOUT_REQUIRED",
           });
         }
@@ -612,6 +648,15 @@ router.post(
         return res
           .status(403)
           .json({ error: "Twoje konto nie jest w pełni zweryfikowane." });
+      }
+      if (role !== "ADMIN") {
+        const settings = await getPlatformSettings();
+        if (settings.maintenance) {
+          return res.status(503).json({
+            error: "Platforma jest tymczasowo w trybie konserwacji.",
+            code: "MAINTENANCE_MODE",
+          });
+        }
       }
 
       const result = await auctionService.placeBid(

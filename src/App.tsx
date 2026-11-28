@@ -12,7 +12,8 @@ import {
 import React, { Suspense, useEffect } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LocaleProvider } from "@/contexts/LocaleContext";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { paymentService } from "@/services/paymentService";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import { GSAPPageTransition } from "@/components/motion";
@@ -23,6 +24,7 @@ import TutorialOverlay from "@/components/tutorial/TutorialOverlay";
 import { trackMetric } from "@/services/metricsService";
 import { useOptimizedToast } from "@/hooks/use-optimized-toast";
 
+import HomePagePremium from "@/pages/HomePagePremium";
 import {
   LazyFlightResults,
   LazyAuctions,
@@ -38,10 +40,8 @@ import {
   LazyNotFound,
   LazyAdmin,
   LazyChampionsGallery,
-  LazyAgentDesktop,
   LazyAuth,
   LazyHomePage,
-  LazyHomePagePremium,
   LazyTerms,
   LazyPrivacy,
 } from "@/utils/lazyImports";
@@ -49,12 +49,6 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 
 import VolumetricBackground from "@/components/VolumetricBackground";
 import { ListingFeePaymentHost } from "@/components/ListingFeePaymentHost";
-
-// GSAP Demo - removed as file does not exist
-// const GSAPDemo = React.lazy(() => import("@/pages/GSAPDemo"));
-
-// Awwwards Prototype - Site of the Year Candidate
-const AwwwardsPrototype = React.lazy(() => import("@/pages/AwwwardsPrototype"));
 
 const queryClient = new QueryClient();
 
@@ -77,7 +71,7 @@ const BackgroundWrapper = React.memo(() => {
 });
 
 import { SmoothScrollProvider } from "@/components/animations/SmoothScrollProvider";
-import { CustomCursor, Preloader } from "@/components/experience";
+import { Preloader } from "@/components/experience";
 
 const AnalyticsTracker = () => {
   const location = useLocation();
@@ -88,23 +82,81 @@ const AnalyticsTracker = () => {
 };
 
 const StripeReturnHandler = () => {
-  const { showSuccess, showWarning, success, warning } = useOptimizedToast();
+  const { showSuccess, showWarning, showError, success, warning, error } = useOptimizedToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { session, loading: authLoading, refreshSession } = useAuth();
 
   useEffect(() => {
     const paymentSetup = searchParams.get("payment_setup");
+    const setupSessionId = searchParams.get("setup_session_id");
+    const stripeConnect = searchParams.get("stripe_connect");
+
+    if (!paymentSetup && !stripeConnect) return;
+    if (authLoading) return;
+
+    let cancelled = false;
+    const clearParams = (...keys: string[]) => {
+      setSearchParams(
+        (params) => {
+          keys.forEach((k) => params.delete(k));
+          return params;
+        },
+        { replace: true },
+      );
+    };
+
     if (paymentSetup === "success") {
-      const fn = showSuccess || success;
-      if (typeof fn === "function") {
-        fn({
-          message: "Karta została pomyślnie podpięta. Masz teraz pełen dostęp do platformy!",
-        });
+      if (setupSessionId && !session?.access_token) {
+        clearParams("payment_setup", "setup_session_id");
+        return;
       }
-      // Remove query param without reloading
-      setSearchParams((params) => {
-        params.delete("payment_setup");
-        return params;
-      }, { replace: true });
+
+      const finalize = async () => {
+        try {
+          if (setupSessionId && session?.access_token) {
+            const res = await paymentService.verifySetupSession(
+              setupSessionId,
+              session.access_token,
+            );
+            if (!res.completed) {
+              const warnFn = showWarning || warning;
+              if (typeof warnFn === "function") {
+                warnFn({
+                  message: "Konfiguracja karty w Stripe nie została jeszcze zakończona.",
+                });
+              }
+              return;
+            }
+          }
+          await refreshSession();
+          if (!cancelled) {
+            const fn = showSuccess || success;
+            if (typeof fn === "function") {
+              fn({
+                message: "Karta została pomyślnie podpięta. Masz teraz pełen dostęp do platformy!",
+              });
+            }
+          }
+        } catch {
+          if (!cancelled) {
+            const errFn = showError || error;
+            if (typeof errFn === "function") {
+              errFn({
+                message: "Nie udało się potwierdzić zapisania karty w Stripe. Odśwież panel za chwilę.",
+              });
+            }
+          }
+        } finally {
+          if (!cancelled) {
+            clearParams("payment_setup", "setup_session_id");
+          }
+        }
+      };
+
+      void finalize();
+      return () => {
+        cancelled = true;
+      };
     } else if (paymentSetup === "cancel") {
       const fn = showWarning || warning;
       if (typeof fn === "function") {
@@ -112,12 +164,44 @@ const StripeReturnHandler = () => {
           message: "Podpinanie karty zostało anulowane.",
         });
       }
-      setSearchParams((params) => {
-        params.delete("payment_setup");
-        return params;
-      }, { replace: true });
+      clearParams("payment_setup", "setup_session_id");
     }
-  }, [searchParams, setSearchParams, showSuccess, showWarning, success, warning]);
+
+    if (stripeConnect === "return") {
+      const fn = showSuccess || success;
+      if (typeof fn === "function") {
+        fn({
+          message: "Powrócono z konfiguracji wypłat Stripe. Status konta został zaktualizowany.",
+        });
+      }
+      void refreshSession();
+      clearParams("stripe_connect");
+    } else if (stripeConnect === "refresh") {
+      const fn = showWarning || warning;
+      if (typeof fn === "function") {
+        fn({
+          message: "Dokończ konfigurację konta Stripe do wypłat w panelu użytkownika.",
+        });
+      }
+      clearParams("stripe_connect");
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authLoading,
+    error,
+    refreshSession,
+    searchParams,
+    session?.access_token,
+    setSearchParams,
+    showError,
+    showSuccess,
+    showWarning,
+    success,
+    warning,
+  ]);
 
   return null;
 };
@@ -134,31 +218,22 @@ const App = () => {
         <ThemeProvider defaultTheme="light" storageKey="champion-pigeon-theme">
           <LocaleProvider>
             <AuthProvider>
-              <BrowserRouter
-                future={{
-                  v7_startTransition: true,
-                  v7_relativeSplatPath: true,
-                }}
-              >
+              <BrowserRouter>
                 <TutorialProvider>
                   <StripeReturnHandler />
                   <TutorialOverlay />
                 <TooltipProvider>
                   <AnalyticsTracker />
                   <Toaster />
-                  <div className="fixed bottom-0 right-0 z-[9999] p-1 text-[8px] text-white/20 pointer-events-none">
-                    v1.0.8.7-stable
-                  </div>
                   <BackgroundWrapper />
                   <Preloader />
-                  <CustomCursor />
                   <ListingFeePaymentHost />
                   <UIProviders>
                     <GSAPPageTransition duration={0.7} primaryColor="#09090b">
                       <SmoothScrollProvider>
                         <Suspense fallback={<LoadingSpinner />}>
                           <Routes>
-                            <Route path="/" element={<LazyHomePagePremium />} />
+                            <Route path="/" element={<HomePagePremium />} />
                             <Route
                               path="/wyniki-lotowe"
                               element={<LazyFlightResults />}
@@ -173,6 +248,10 @@ const App = () => {
                             />
                             <Route
                               path="/auctions/:id"
+                              element={<LazyAuctionDetail />}
+                            />
+                            <Route
+                              path="/auctions/:id/pedigree"
                               element={<LazyAuctionDetail />}
                             />
                             <Route
@@ -198,10 +277,6 @@ const App = () => {
                               element={<LazyPressArticle />}
                             />
                             <Route
-                              path="/agent"
-                              element={<LazyAgentDesktop />}
-                            />
-                            <Route
                               path="/verify-email"
                               element={
                                 <ProtectedRoute allowUnverified>
@@ -224,12 +299,7 @@ const App = () => {
                             />
                             <Route
                               path="/homepage-premium"
-                              element={<LazyHomePagePremium />}
-                            />
-                            {/* <Route path="/gsap-demo" element={<GSAPDemo />} /> */}
-                            <Route
-                              path="/awwwards-prototype"
-                              element={<AwwwardsPrototype />}
+                              element={<HomePagePremium />}
                             />
                             <Route
                               path="/login"
@@ -248,6 +318,7 @@ const App = () => {
                               element={<LazyChampionsGallery />}
                             />
                             <Route path="/terms" element={<LazyTerms />} />
+                            <Route path="/sales-terms" element={<LazyTerms mode="sales" />} />
                             <Route path="/privacy" element={<LazyPrivacy />} />
                             <Route path="*" element={<LazyNotFound />} />
                           </Routes>

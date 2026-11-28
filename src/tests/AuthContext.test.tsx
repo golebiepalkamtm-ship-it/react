@@ -11,9 +11,9 @@ const mockSupabaseClient = {
       data: { subscription: { unsubscribe: vi.fn() } } 
     })),
   },
-  from: vi.fn(() => ({
-    select: vi.fn(() => ({
-      eq: vi.fn(() => ({
+  from: vi.fn((..._args: any[]): any => ({
+    select: vi.fn((..._sel: any[]): any => ({
+      eq: vi.fn((..._eq: any[]): any => ({
         single: vi.fn(() => Promise.resolve({ data: null, error: null })),
       })),
     })),

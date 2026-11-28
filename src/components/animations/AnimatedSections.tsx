@@ -55,21 +55,33 @@ const AnimatedSections: React.FC = () => {
         }
       });
 
-      if (currentIndex.current >= 0) {
-        gsap.set(sections[currentIndex.current], { zIndex: 0 });
-        tl.to(images[currentIndex.current], { yPercent: -15 * dFactor })
-          .set(sections[currentIndex.current], { autoAlpha: 0 });
+      const nextSection = sections[index];
+      const nextOuter = outerWrappers[index];
+      const nextInner = innerWrappers[index];
+      const nextImage = images[index];
+      const nextHeading = headings[index];
+      if (!nextSection || !nextOuter || !nextInner || !nextImage || !nextHeading) {
+        animating.current = false;
+        return;
       }
 
-      gsap.set(sections[index], { autoAlpha: 1, zIndex: 1 });
+      const prevSection = currentIndex.current >= 0 ? sections[currentIndex.current] : undefined;
+      const prevImage = currentIndex.current >= 0 ? images[currentIndex.current] : undefined;
+      if (prevSection && prevImage) {
+        gsap.set(prevSection, { zIndex: 0 });
+        tl.to(prevImage, { yPercent: -15 * dFactor })
+          .set(prevSection, { autoAlpha: 0 });
+      }
+
+      gsap.set(nextSection, { autoAlpha: 1, zIndex: 1 });
       
-      tl.fromTo([outerWrappers[index], innerWrappers[index]], { 
+      tl.fromTo([nextOuter, nextInner], { 
         yPercent: (i) => i ? -100 * dFactor : 100 * dFactor
       }, { 
         yPercent: 0 
       }, 0)
-      .fromTo(images[index], { yPercent: 15 * dFactor }, { yPercent: 0 }, 0)
-      .fromTo(headings[index], { 
+      .fromTo(nextImage, { yPercent: 15 * dFactor }, { yPercent: 0 }, 0)
+      .fromTo(nextHeading, { 
         autoAlpha: 0, 
         yPercent: 150 * dFactor
       }, {

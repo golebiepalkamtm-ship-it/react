@@ -7,7 +7,7 @@ type FeedbackTone = 'success' | 'error' | 'info';
 interface FeedbackToastProps {
   tone: FeedbackTone;
   title: string;
-  message?: string;
+  message?: string | undefined;
 }
 
 const toneStyles: Record<FeedbackTone, { bg: string; border: string; icon: React.ReactNode }> = {

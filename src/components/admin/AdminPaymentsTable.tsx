@@ -18,11 +18,29 @@ import {
 import { motion } from "framer-motion";
 import type { PaymentHistoryItem } from "@/services/paymentService";
 
+type AdminPayment = PaymentHistoryItem & {
+  userEmail?: string | null;
+  commissionAmount?: number | null;
+  sellerPayout?: number | null;
+  payoutReleasedAt?: string | null;
+};
+
 interface AdminPaymentsTableProps {
-  payments: (PaymentHistoryItem & { userEmail?: string | null })[];
+  payments: AdminPayment[];
   loading?: boolean;
   onStatusChange?: (paymentId: string, status: string) => void;
+  /** Wypłata dla sprzedającego od razu, bez czekania na termin */
+  onReleasePayout?: (paymentId: string) => void;
 }
+
+const PAYOUT_LABELS: Record<string, string> = {
+  HELD: "Czeka",
+  RELEASING: "Wysyłanie",
+  RELEASED: "Wypłacono",
+  ON_HOLD: "Wstrzymana",
+  CANCELLED: "Anulowana",
+  NOT_APPLICABLE: "—",
+};
 
 type SortField = "createdAt" | "amount" | "status" | "type";
 type SortDir = "asc" | "desc";
@@ -82,6 +100,8 @@ const STATUS_CONFIG: Record<
 };
 
 const TYPE_LABELS: Record<string, string> = {
+  BUY_NOW: "Kup teraz",
+  WON_AUCTION: "Wygrana aukcja",
   LISTING_FEE: "Opłata wystawienia",
   COMMISSION: "Prowizja",
   DEPOSIT: "Kaucja",
@@ -95,6 +115,7 @@ export const AdminPaymentsTable: React.FC<AdminPaymentsTableProps> = ({
   payments,
   loading,
   onStatusChange,
+  onReleasePayout,
 }) => {
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -163,13 +184,13 @@ export const AdminPaymentsTable: React.FC<AdminPaymentsTableProps> = ({
 
   // ── CSV export ─────────────────────────────────────────────
   const exportCSV = () => {
-    const header = "Data,Użytkownik,Aukcja,Typ,Status,Kwota\n";
+    const header = "Data,Użytkownik,Aukcja,Typ,Status,Kwota,Prowizja,Wypłata,Stan wypłaty\n";
     const rows = filtered
       .map(
         (p) =>
           `"${new Date(p.createdAt).toLocaleString("pl-PL")}","${p.userEmail ?? ""}","${p.auctionTitle ?? ""}","${
             TYPE_LABELS[p.type] ?? p.type
-          }","${p.status}","${p.amount}"`
+          }","${p.status}","${p.amount}","${p.commissionAmount ?? ""}","${p.sellerPayout ?? ""}","${p.payoutStatus ?? ""}"`
       )
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
@@ -332,6 +353,7 @@ export const AdminPaymentsTable: React.FC<AdminPaymentsTableProps> = ({
                     Kwota <SortIcon field="amount" />
                   </span>
                 </th>
+                <th className="text-right py-3 px-4 text-[#A68E4E] font-medium">Prowizja / wypłata</th>
                 <th className="text-right py-3 px-4 text-[#A68E4E] font-medium">Akcje</th>
               </tr>
             </thead>
@@ -374,8 +396,55 @@ export const AdminPaymentsTable: React.FC<AdminPaymentsTableProps> = ({
                     <td className="py-3 px-4 text-right text-white font-semibold whitespace-nowrap">
                       {formatPln(p.amount)}
                     </td>
+                    <td className="py-3 px-4 text-right text-xs whitespace-nowrap">
+                      {p.sellerPayout != null ? (
+                        <div className="flex flex-col items-end gap-0.5">
+                          <span className="text-[#A68E4E]">
+                            {formatPln(p.commissionAmount ?? 0)}
+                          </span>
+                          <span className="text-white/70">
+                            {formatPln(p.sellerPayout)} ·{" "}
+                            {PAYOUT_LABELS[p.payoutStatus ?? ""] ?? p.payoutStatus ?? "—"}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-white/30">—</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4 text-right">
-                      {onStatusChange && (
+                      <div className="flex flex-col items-end gap-1.5">
+                      {onReleasePayout &&
+                        (p.payoutStatus === "HELD" || p.payoutStatus === "ON_HOLD") && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm("Wypłacić sprzedającemu teraz, bez czekania na odbiór?")) {
+                                onReleasePayout(p.id);
+                              }
+                            }}
+                            className="px-2 py-1 rounded-lg border border-emerald-500/40 text-emerald-300 text-xs hover:bg-emerald-500/10"
+                          >
+                            Wypłać teraz
+                          </button>
+                        )}
+                      {onStatusChange && p.status === "SUCCEEDED" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Zwrócić ${formatPln(p.amount)} kupującemu przez Stripe? Jeśli sprzedający dostał już wypłatę, zostanie ona cofnięta. Tego nie da się odwrócić.`,
+                              )
+                            ) {
+                              onStatusChange(p.id, "REFUNDED");
+                            }
+                          }}
+                          className="px-2 py-1 rounded-lg border border-purple-500/40 text-purple-300 text-xs hover:bg-purple-500/10"
+                        >
+                          Zwróć pieniądze
+                        </button>
+                      )}
+                      {onStatusChange && !["SUCCEEDED", "REFUNDED"].includes(p.status) && (
                         <select
                           className="bg-black/50 border border-[#A68E4E]/30 text-white/80 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-[#A68E4E]"
                           value=""
@@ -394,6 +463,7 @@ export const AdminPaymentsTable: React.FC<AdminPaymentsTableProps> = ({
                           <option value="FAILED">Błąd</option>
                         </select>
                       )}
+                      </div>
                     </td>
                   </motion.tr>
                 );

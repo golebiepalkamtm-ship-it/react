@@ -16,7 +16,10 @@ import {
   isAccountSuspended,
   ACCOUNT_SUSPENDED_ERROR,
 } from "../utils/accountStatus.js";
-import { shiftEndTimeToActivation } from "../utils/auctionRules.js";
+import {
+  BUY_NOW_HOLD_MS,
+  shiftEndTimeToActivation,
+} from "../utils/auctionRules.js";
 
 /**
  * A bid as broadcast to everyone watching an auction.
@@ -261,6 +264,25 @@ export class AuctionService {
         throw createAuctionError(
           AuctionErrorCodes.AUCTION_NOT_ACTIVE,
           "Aukcja nie jest aktywna",
+        );
+      }
+
+      // STEP 4a: Ktoś płaci właśnie za „Kup teraz” – licytacja czeka, aż
+      // płatność się zakończy albo sesja Stripe wygaśnie (31 min). Bez tego
+      // nowa oferta mogła przepaść po zapłacie „Kup teraz”.
+      const buyNowInProgress = await tx.payment.findFirst({
+        where: {
+          auctionId,
+          type: "BUY_NOW",
+          status: { in: ["INITIATED", "PENDING"] },
+          createdAt: { gt: new Date(Date.now() - BUY_NOW_HOLD_MS) },
+        },
+        select: { id: true },
+      });
+      if (buyNowInProgress) {
+        throw createAuctionError(
+          AuctionErrorCodes.AUCTION_NOT_ACTIVE,
+          "Ktoś właśnie finalizuje zakup „Kup teraz” tej aukcji. Spróbuj ponownie za kilka minut.",
         );
       }
 
@@ -628,7 +650,34 @@ export class AuctionService {
     }
 
     await prisma.$transaction(async (tx) => {
-      // 1. Delete auction (cascade deletes related records like bids, images, etc.)
+      await tx.$queryRaw`SELECT id FROM auctions WHERE id = ${auctionId}::uuid FOR UPDATE`;
+      const payments = await tx.payment.findMany({
+        where: { auctionId },
+        select: { type: true, status: true },
+      });
+
+      // Płatności to dokumenty księgowe – aukcji z płatnościami nie kasujemy.
+      if (payments.length > 0) {
+        const paidSale = payments.some(
+          (p) =>
+            (p.type === "BUY_NOW" || p.type === "WON_AUCTION") &&
+            p.status === "SUCCEEDED",
+        );
+        if (paidSale) {
+          throw createAuctionError(
+            AuctionErrorCodes.FORBIDDEN,
+            "Aukcja jest opłacona – najpierw zwróć płatność kupującemu (panel płatności), potem ją anuluj.",
+          );
+        }
+        // Wycofanie zamiast usunięcia: aukcja znika z serwisu, płatność zostaje
+        await tx.auction.update({
+          where: { id: auctionId },
+          data: { status: "CANCELLED", endTime: new Date() },
+        });
+        return;
+      }
+
+      // Bez płatności: usunięcie razem z ofertami, zdjęciami itd.
       await tx.auction.delete({
         where: { id: auctionId },
       });

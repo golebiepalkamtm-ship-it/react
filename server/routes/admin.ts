@@ -9,6 +9,18 @@ import { cache } from "../lib/cache.js";
 import { validatedEnv } from "../lib/env.js";
 import { rateLimit } from "express-rate-limit";
 import { auctionService } from "../services/AuctionService.js";
+import {
+  PAYOUT,
+  refundPayment,
+  releasePayout,
+} from "../services/PaymentSettlementService.js";
+import {
+  getPlatformSettings,
+  reloadPlatformSettingsCache,
+  savePlatformSettings,
+} from "../lib/platformSettings.js";
+import Stripe from "stripe";
+import { stripe } from "../lib/stripe.js";
 import { userService } from "../services/UserService.js";
 import { auditService } from "../services/AuditService.js";
 import {
@@ -498,7 +510,7 @@ router.put(
       if (!validation.success) {
         return res
           .status(400)
-          .json({ error: "Invalid role", details: validation.error.errors });
+          .json({ error: "Invalid role", details: validation.error.issues });
       }
       const { role } = validation.data;
 
@@ -573,7 +585,7 @@ router.patch(
       if (!validation.success) {
         return res.status(400).json({
           error: "Nieprawidłowe dane użytkownika",
-          details: validation.error.errors,
+          details: validation.error.issues,
         });
       }
 
@@ -746,11 +758,11 @@ async function updateAuctionHandler(req: AuthenticatedRequest, res: Response) {
     if (!validation.success) {
       console.error(
         "❌ Admin Auction Update Validation Error:",
-        JSON.stringify(validation.error.errors, null, 2),
+        JSON.stringify(validation.error.issues, null, 2),
       );
       return res.status(400).json({
         error: "Nieprawidłowe dane aukcji",
-        details: validation.error.errors,
+        details: validation.error.issues,
       });
     }
 
@@ -840,7 +852,7 @@ router.delete(
       await logAdminAction(req, "DELETE_AUCTION", "AUCTION", id);
       res.json({ success: true });
     } catch (error: any) {
-      res.status(500).json({ error: error.message });
+      res.status(error.statusCode || 500).json({ error: error.message });
     }
   },
 );
@@ -865,7 +877,7 @@ router.post(
       if (!validation.success) {
         return res.status(400).json({
           error: "Validation Error",
-          details: validation.error.errors,
+          details: validation.error.issues,
         });
       }
 
@@ -1062,7 +1074,7 @@ router.post(
       if (!validation.success) {
         return res.status(400).json({
           error: "Validation Error",
-          details: validation.error.errors,
+          details: validation.error.issues,
         });
       }
 
@@ -1177,6 +1189,12 @@ router.get("/payments", ensureAdmin, async (req: Request, res: Response) => {
         auctionTitle: p.auction?.title ?? null,
         userEmail: p.user?.email ?? null,
         username: p.user?.username ?? null,
+        commissionAmount: p.commissionAmount != null ? Number(p.commissionAmount) : null,
+        sellerPayout: p.sellerPayout != null ? Number(p.sellerPayout) : null,
+        payoutStatus: p.payoutStatus ?? null,
+        payoutReleaseAt: p.payoutReleaseAt ?? null,
+        payoutReleasedAt: p.payoutReleasedAt ?? null,
+        refundedAmount: p.refundedAmount != null ? Number(p.refundedAmount) : null,
       })),
       total,
       page,
@@ -1214,6 +1232,27 @@ router.patch(
         return res.status(404).json({ error: "Payment not found" });
       }
 
+      // Zwrot to prawdziwy zwrot pieniędzy przez Stripe, nie tylko etykieta
+      if (status === "REFUNDED") {
+        try {
+          await refundPayment(id, { reason: `Zwrot zlecony przez administratora ${(req as any).user?.id ?? ""}` });
+        } catch (err: any) {
+          return res.status(400).json({ error: err?.message || "Nie udało się zwrócić płatności." });
+        }
+        await logAdminAction(req, "REFUND_PAYMENT", "PAYMENT", id, {
+          oldStatus: payment.status,
+        });
+        return res.json({ success: true, message: "Płatność zwrócona kupującemu" });
+      }
+
+      // Opłaconej albo zwróconej płatności nie da się ręcznie „cofnąć” –
+      // rozjechałaby się ze stanem w Stripe. Do tego służy zwrot.
+      if (payment.status === "SUCCEEDED" || (payment.status as string) === "REFUNDED") {
+        return res.status(409).json({
+          error: "Opłaconą płatność można tylko zwrócić (status: Zwrócona).",
+        });
+      }
+
       await prisma.$transaction(async (tx: any) => {
         await tx.payment.update({
           where: { id },
@@ -1231,11 +1270,16 @@ router.patch(
             await tx.auction.update({
               where: { id: payment.auctionId },
               data: {
-                status: "ENDED",
+                status: "COMPLETED",
                 currentPrice: soldAuction?.buyNowPrice ?? payment.amount,
                 reserveMet: true,
                 winnerId: payment.userId,
               },
+            });
+            // Zapłata potwierdzona ręcznie (poza Stripe) – nie ma czego wypłacać automatycznie
+            await tx.payment.update({
+              where: { id },
+              data: { payoutStatus: PAYOUT.NOT_APPLICABLE },
             });
           } else if (
             payment.type === "WON_AUCTION" ||
@@ -1249,6 +1293,12 @@ router.patch(
                 status: "COMPLETED",
               },
             });
+            if (payment.type === "WON_AUCTION") {
+              await tx.payment.update({
+                where: { id },
+                data: { payoutStatus: PAYOUT.NOT_APPLICABLE },
+              });
+            }
           } else if (payment.type === "LISTING_FEE") {
             await auctionService.markListingFeePaid(payment.auctionId, tx);
           }
@@ -1276,38 +1326,57 @@ router.patch(
   }
 );
 
-interface PlatformSettings {
-  registration: boolean;
-  email_verify: boolean;
-  push: boolean;
-  maintenance: boolean;
-  commission: number;
-  minBid: number;
-  maxAuctions: number;
-  stripeMode: "test" | "live";
-  stripePk?: string;
-  stripeSk?: string;
-  stripeWebhook?: string;
-}
+/**
+ * Wypłata dla sprzedającego od razu, bez czekania na termin
+ * (np. po wyjaśnieniu sporu z kupującym).
+ */
+router.post(
+  "/payments/:id/release-payout",
+  ensureAdmin,
+  mutationLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      if (!prisma) throw new Error("Database not initialized");
+      const { id } = req.params;
+      const payment = await prisma.payment.findUnique({ where: { id } });
+      if (!payment) return res.status(404).json({ error: "Payment not found" });
 
-let platformSettings: PlatformSettings = {
-  registration: true,
-  email_verify: true,
-  push: true,
-  maintenance: false,
-  commission: 5,
-  minBid: 50,
-  maxAuctions: 10,
-  stripeMode: validatedEnv.STRIPE_SECRET_KEY?.startsWith("sk_live_") ? "live" : "test",
-};
+      // Wstrzymana (spór, częściowy zwrot) wraca do kolejki decyzją admina
+      if (payment.payoutStatus === PAYOUT.ON_HOLD) {
+        await prisma.payment.update({
+          where: { id },
+          data: { payoutStatus: PAYOUT.HELD },
+        });
+      }
+      const result = await releasePayout(id);
+      await logAdminAction(req, "RELEASE_PAYOUT", "PAYMENT", id, result);
+      if (!result.released) {
+        const reasons: Record<string, string> = {
+          NOT_HELD: "Ta płatność nie ma wypłaty oczekującej na zwolnienie.",
+          SELLER_NOT_READY: "Sprzedający nie dokończył konta Stripe – wypłata pójdzie, gdy to zrobi.",
+          TRANSFER_FAILED: "Stripe odrzucił przelew – szczegóły w logach serwera.",
+          NOT_APPLICABLE: "Ta sprzedaż nie wymaga wypłaty (sprzedawca to platforma).",
+          STRIPE_DISABLED: "Stripe nie jest skonfigurowany.",
+        };
+        return res.status(409).json({
+          error: reasons[result.reason ?? ""] ?? "Nie udało się zwolnić wypłaty.",
+          code: result.reason,
+        });
+      }
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+);
 
 /**
  * Get platform settings
  */
 router.get("/settings", ensureAdmin, async (req: Request, res: Response) => {
   try {
-    const cached = cache.get<PlatformSettings>("system:platform_settings");
-    res.json(cached || platformSettings);
+    const settings = await getPlatformSettings();
+    res.json(settings);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1326,18 +1395,30 @@ router.patch(
       if (!validation.success) {
         return res.status(400).json({
           error: "Nieprawidłowe dane ustawień",
-          details: validation.error.errors,
+          details: validation.error.issues,
         });
       }
 
-      const current = cache.get<PlatformSettings>("system:platform_settings") || platformSettings;
-      const updated: PlatformSettings = {
-        ...current,
-        ...validation.data,
-      };
-
-      platformSettings = updated;
-      cache.set("system:platform_settings", updated, 30 * 24 * 60 * 60 * 1000);
+      const {
+        registration,
+        email_verify,
+        push,
+        maintenance,
+        commission,
+        minBid,
+        maxAuctions,
+        stripeMode,
+      } = validation.data;
+      const updated = await savePlatformSettings({
+        ...(registration !== undefined ? { registration } : {}),
+        ...(email_verify !== undefined ? { email_verify } : {}),
+        ...(push !== undefined ? { push } : {}),
+        ...(maintenance !== undefined ? { maintenance } : {}),
+        ...(commission !== undefined ? { commission } : {}),
+        ...(minBid !== undefined ? { minBid } : {}),
+        ...(maxAuctions !== undefined ? { maxAuctions } : {}),
+        ...(stripeMode !== undefined ? { stripeMode } : {}),
+      });
       await logAdminAction(req, "UPDATE_SETTINGS", "SYSTEM", undefined, validation.data);
 
       res.json(updated);
@@ -1357,6 +1438,7 @@ router.post(
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       cache.clear();
+      await reloadPlatformSettingsCache();
       await logAdminAction(req, "CLEAR_CACHE", "SYSTEM");
       res.json({ success: true, message: "Pamięć podręczna (cache) została pomyślnie wyczyszczona." });
     } catch (error: any) {
@@ -1381,15 +1463,44 @@ router.get("/system-health", ensureAdmin, async (req: Request, res: Response) =>
     }
 
     const apiStatus: "online" | "offline" = "online";
-    const storageStatus: "online" | "offline" = "online";
-    const stripeStatus: "online" | "offline" = validatedEnv.STRIPE_SECRET_KEY ? "online" : "offline";
+
+    let storageStatus: "online" | "offline" = "offline";
+    if (validatedEnv.NODE_ENV === "test") {
+      storageStatus = "online";
+    } else if (supabase) {
+      try {
+        const { error: storageError } = await supabase.storage.listBuckets();
+        storageStatus = storageError ? "offline" : "online";
+      } catch {
+        storageStatus = "offline";
+      }
+    } else if (
+      validatedEnv.SUPABASE_SECRET_ACCESS_KEY &&
+      validatedEnv.SUPABASE_SECRET_SECRET_KEY
+    ) {
+      storageStatus = "online";
+    }
+
+    let stripeStatus: "online" | "offline" = "offline";
+    if (stripe) {
+      if (validatedEnv.NODE_ENV === "test") {
+        stripeStatus = "online";
+      } else {
+        try {
+          await stripe.balance.retrieve();
+          stripeStatus = "online";
+        } catch {
+          stripeStatus = "offline";
+        }
+      }
+    }
 
     res.json({
       services: [
-        { label: "Baza danych", endpoint: "/api/health/db", status: dbStatus },
-        { label: "API Server", endpoint: "/api/health", status: apiStatus },
-        { label: "Storage", endpoint: "/api/health/storage", status: storageStatus },
-        { label: "Stripe", endpoint: "/api/health/stripe", status: stripeStatus },
+        { label: "Baza danych", endpoint: "/api/health", status: dbStatus },
+        { label: "API Server", endpoint: "/health", status: apiStatus },
+        { label: "Storage", endpoint: "/api/upload", status: storageStatus },
+        { label: "Stripe", endpoint: "/api/payments", status: stripeStatus },
       ],
     });
   } catch (error: any) {
@@ -1403,23 +1514,34 @@ router.get("/system-health", ensureAdmin, async (req: Request, res: Response) =>
 router.post("/test-stripe", mutationLimiter, ensureAdmin, async (req: Request, res: Response) => {
   try {
     const { stripePk, stripeSk } = req.body || {};
-    const keyToTest = stripeSk || validatedEnv.STRIPE_SECRET_KEY;
+    const keyToTest =
+      typeof stripeSk === "string" && stripeSk.trim().length > 0
+        ? stripeSk.trim()
+        : validatedEnv.STRIPE_SECRET_KEY;
 
-    if (!keyToTest && !stripePk) {
-      return res.status(400).json({ success: false, error: "Brak klucza Stripe do przetestowania" });
-    }
-
-    if (stripePk && !stripePk.startsWith("pk_")) {
+    if (stripePk && !String(stripePk).startsWith("pk_")) {
       return res.status(400).json({ success: false, error: "Klucz publiczny Stripe musi zaczynać się od pk_" });
     }
 
-    if (keyToTest && !keyToTest.startsWith("sk_")) {
+    if (!keyToTest) {
+      return res.status(400).json({ success: false, error: "Brak klucza tajnego Stripe (sk_) do przetestowania" });
+    }
+
+    if (!keyToTest.startsWith("sk_")) {
       return res.status(400).json({ success: false, error: "Klucz tajny Stripe musi zaczynać się od sk_" });
     }
 
-    res.json({ success: true, message: "Połączenie ze Stripe jest prawidłowe." });
+    if (validatedEnv.NODE_ENV !== "test") {
+      const client =
+        keyToTest === validatedEnv.STRIPE_SECRET_KEY && stripe
+          ? stripe
+          : new Stripe(keyToTest, { apiVersion: "2024-06-20" as any });
+      await client.balance.retrieve();
+    }
+
+    res.json({ success: true, message: "Połączenie ze Stripe zostało zweryfikowane." });
   } catch (error: any) {
-    res.status(500).json({ success: false, error: error.message || "Błąd testu Stripe" });
+    res.status(400).json({ success: false, error: error.message || "Błąd połączenia ze Stripe" });
   }
 });
 

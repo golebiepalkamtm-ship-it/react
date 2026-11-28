@@ -12,6 +12,7 @@ import {
   Bell,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLenisContext } from "@/components/animations/SmoothScrollProvider";
 const UserPanel = lazy(() => import("./UserPanel"));
 const AdminPanel = lazy(() => import("./AdminPanel"));
 import {
@@ -28,12 +29,16 @@ import { notificationService } from "@/services/notificationService";
 
 const Header = () => {
   const { user, profile, session } = useAuth();
+  const lenis = useLenisContext();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
+  const isScrolledRef = useRef(false);
+  const isHiddenRef = useRef(false);
   const lastScrollY = useRef(0);
   const headerControls = useAnimation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountModalTab, setAccountModalTab] = useState<"payments" | undefined>(undefined);
   const [isHeaderAdminPanelOpen, setIsHeaderAdminPanelOpen] = useState(false);
   const [verificationSuccessModalOpen, setVerificationSuccessModalOpen] =
     useState(false);
@@ -61,6 +66,18 @@ const Header = () => {
     return () =>
       window.removeEventListener("showUserPanel", handleShowUserPanel);
   }, []);
+
+  // Powrót z weryfikacji konta Stripe (?stripe_connect=return|refresh):
+  // otwieramy panel na zakładce Płatności i usuwamy parametr z adresu.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("stripe_connect") || !user) return;
+    params.delete("stripe_connect");
+    const search = params.toString();
+    navigate(`${location.pathname}${search ? `?${search}` : ""}`, { replace: true });
+    setAccountModalTab("payments");
+    setShowAccountModal(true);
+  }, [location.pathname, location.search, navigate, user]);
 
   const fetchUnreadCount = useCallback(() => {
     if (user && session?.access_token) {
@@ -106,56 +123,47 @@ const Header = () => {
   };
 
   useEffect(() => {
-    // Lenis zarządza scrollem — podpinamy się przez window.lenis lub fallback
-    const handleScroll = ({ scroll }: { scroll: number }) => {
-      const currentY = scroll;
+    const updateScrollState = (currentY: number) => {
       const diff = currentY - lastScrollY.current;
+      const nextScrolled = currentY > 50;
+      if (nextScrolled !== isScrolledRef.current) {
+        isScrolledRef.current = nextScrolled;
+        setIsScrolled(nextScrolled);
+      }
 
-      setIsScrolled(currentY > 50);
-
+      let nextHidden = isHiddenRef.current;
       if (currentY < 80) {
-        setIsHidden(false);
+        nextHidden = false;
       } else if (diff > 6) {
-        setIsHidden(true);
+        nextHidden = true;
       } else if (diff < -4) {
-        setIsHidden(false);
+        nextHidden = false;
+      }
+
+      if (nextHidden !== isHiddenRef.current) {
+        isHiddenRef.current = nextHidden;
+        setIsHidden(nextHidden);
       }
 
       lastScrollY.current = currentY;
     };
 
-    // Poczekaj aż Lenis się zainicjuje
-    const attachLenis = () => {
-      const lenis = (window as any).lenis;
-      if (lenis) {
-        lenis.on("scroll", handleScroll);
-        return () => lenis.off("scroll", handleScroll);
-      }
-      // fallback — natywny scroll
-      const fallback = () => {
-        const currentY = window.scrollY;
-        const diff = currentY - lastScrollY.current;
-        setIsScrolled(currentY > 50);
-        if (currentY < 80) setIsHidden(false);
-        else if (diff > 6) setIsHidden(true);
-        else if (diff < -4) setIsHidden(false);
-        lastScrollY.current = currentY;
+    if (lenis) {
+      const handleLenisScroll = ({ scroll }: { scroll: number }) => {
+        updateScrollState(scroll);
       };
-      window.addEventListener("scroll", fallback, { passive: true });
-      return () => window.removeEventListener("scroll", fallback);
-    };
+      lenis.on("scroll", handleLenisScroll);
+      return () => {
+        lenis.off("scroll", handleLenisScroll);
+      };
+    }
 
-    // Krótkie opóźnienie żeby Lenis zdążył się zamontować
-    let cleanup: (() => void) | undefined;
-    const t = setTimeout(() => {
-      cleanup = attachLenis();
-    }, 300);
-
-    return () => {
-      clearTimeout(t);
-      if (cleanup) cleanup();
+    const handleNativeScroll = () => {
+      updateScrollState(window.scrollY);
     };
-  }, []);
+    window.addEventListener("scroll", handleNativeScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleNativeScroll);
+  }, [lenis]);
 
   // Animacja wejściowa
   useEffect(() => {
@@ -473,7 +481,11 @@ const Header = () => {
 
                 <div className="hidden lg:flex flex-col text-left leading-tight">
                   <span className="text-xs font-bold text-white group-hover:text-[#d4af37] transition-colors max-w-[120px] truncate">
-                    {profile.full_name || user.email?.split("@")[0] || "Użytkownik"}
+                    {profile.name ||
+                      [profile.first_name, profile.last_name].filter(Boolean).join(" ") ||
+                      profile.username ||
+                      user.email?.split("@")[0] ||
+                      "Użytkownik"}
                   </span>
                   <span className="text-[9px] font-black text-[#d4af37]/90 uppercase tracking-widest">
                     {profile.role === "ADMIN"
@@ -600,7 +612,13 @@ const Header = () => {
       <AnimatePresence>
         {isAccountModalOpen && (
           <Suspense fallback={null}>
-            <UserPanel onClose={() => setShowAccountModal(false)} />
+            <UserPanel
+              {...(accountModalTab ? { defaultTab: accountModalTab } : {})}
+              onClose={() => {
+                setShowAccountModal(false);
+                setAccountModalTab(undefined);
+              }}
+            />
           </Suspense>
         )}
         {isHeaderAdminPanelOpen && (
@@ -730,7 +748,13 @@ const Header = () => {
                     >
                       <User className="w-4 h-4 mr-3 text-[#d4af37]/70" />
                       <div className="flex flex-col text-left">
-                        <span className="font-bold">{profile.full_name || user.email?.split("@")[0] || "Mój profil"}</span>
+                        <span className="font-bold">
+                          {profile.name ||
+                            [profile.first_name, profile.last_name].filter(Boolean).join(" ") ||
+                            profile.username ||
+                            user.email?.split("@")[0] ||
+                            "Mój profil"}
+                        </span>
                         <span className="text-[10px] uppercase tracking-wider text-white/50">
                           {profile.role === "ADMIN" ? "Admin" : profile.role === "USER_FULL_VERIFIED" ? "Zweryfikowany" : "Panel użytkownika"}
                         </span>

@@ -22,5 +22,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*", "server/**/*", "supabase_types.ts"]
+  "include": ["src/**/*", "supabase_types.ts"]
 }

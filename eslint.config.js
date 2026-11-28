@@ -1,4 +1,4 @@
-﻿import js from "@eslint/js";
+import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
@@ -11,9 +11,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 export default tseslint.config(
-  { 
+  {
     ignores: [
-      "dist", 
+      "dist",
       "absolute/**",
       "server/prisma.config.ts",
       "server/test_client/**",
@@ -29,17 +29,17 @@ export default tseslint.config(
       "playwright.config.ts",
       "e2e/**",
       "src/components/animations/index.tsx"
-    ] 
+    ]
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ["**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
       parserOptions: {
         tsconfigRootDir: __dirname,
-        project: ['./tsconfig.app.json'],
+        project: ["./tsconfig.app.json"],
       },
     },
     plugins: {
@@ -54,6 +54,33 @@ export default tseslint.config(
       "@typescript-eslint/no-empty-object-type": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
       "@typescript-eslint/no-wrapper-object-types": "off",
+    },
+  },
+  {
+    files: ["server/**/*.ts"],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: globals.node,
+      parserOptions: {
+        tsconfigRootDir: __dirname,
+        project: ["./server/tsconfig.json"],
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": "off",
+      "@typescript-eslint/no-explicit-any": "off",
+      "@typescript-eslint/no-empty-object-type": "off",
+      "@typescript-eslint/no-unsafe-function-type": "off",
+      "@typescript-eslint/no-wrapper-object-types": "off",
+    },
+  },
+  {
+    files: ["server/**/*.js"],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: globals.node,
     },
   },
 );

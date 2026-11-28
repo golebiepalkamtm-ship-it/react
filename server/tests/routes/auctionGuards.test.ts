@@ -2,6 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 
+// Sellers need a Stripe account that can receive payouts
+const stripeMocks = vi.hoisted(() => {
+  process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
+  return { accountsRetrieve: vi.fn() };
+});
+
+vi.mock('stripe', () => ({
+  default: class StripeMock {
+    accounts = { retrieve: stripeMocks.accountsRetrieve };
+    checkout = { sessions: { create: vi.fn(), retrieve: vi.fn() } };
+    webhooks = { constructEvent: vi.fn() };
+  },
+}));
+
 vi.mock('../../lib/db.js', () => ({
   prisma: {
     auction: {
@@ -209,11 +223,12 @@ describe('POST /api/auctions', () => {
     vi.clearAllMocks();
     db.user.findUnique.mockResolvedValue({
       role: 'USER_FULL_VERIFIED',
-      payoutMethod: 'IBAN',
-      payoutIban: 'PL61109010140000071219812874',
-      payoutPhone: null,
-      phone: null,
+      stripeConnectId: 'acct_seller',
       stripeCustomerId: 'cus_test',
+    });
+    stripeMocks.accountsRetrieve.mockResolvedValue({
+      capabilities: { transfers: 'active' },
+      payouts_enabled: true,
     });
     db.auction.create.mockImplementation(async ({ data }: any) =>
       auctionRow({ status: data.status }),
@@ -237,6 +252,23 @@ describe('POST /api/auctions', () => {
     expect(res.body.listingFeeRequired).toBe(true);
     expect(db.auction.create.mock.calls[0][0].data.status).toBe('WAITING_FOR_FEE');
     expect(db.auction.create.mock.calls[0][0].data.listingFeePaid).toBe(false);
+  });
+
+  it('refuses a seller without a Stripe account for payouts', async () => {
+    db.user.findUnique.mockResolvedValue({
+      role: 'USER_FULL_VERIFIED',
+      stripeConnectId: null,
+      stripeCustomerId: 'cus_test',
+    });
+
+    const res = await request(app)
+      .post('/api/auctions')
+      .set('Authorization', `Bearer ${tokenFor(SELLER_ID)}`)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PAYOUT_REQUIRED');
+    expect(db.auction.create).not.toHaveBeenCalled();
   });
 
   it('publishes an admin\'s auction straight away', async () => {

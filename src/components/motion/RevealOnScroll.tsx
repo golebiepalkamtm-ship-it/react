@@ -72,7 +72,7 @@ export const RevealOnScroll = ({
   let finalVariants: Variants;
 
   if (direction) {
-    const directionVariants: Record<string, Variants> = {
+    const directionVariants: Record<NonNullable<RevealOnScrollProps['direction']>, Variants> = {
       up: {
         hidden: { opacity: 0, y: finalY },
         visible: { opacity: 1, y: 0 },
@@ -129,7 +129,7 @@ export const RevealOnScroll = ({
 
   // Add delay, duration and stagger to the transition
   const variantsWithTransition: Variants = {
-    hidden: finalVariants.hidden,
+    hidden: finalVariants.hidden ?? { opacity: 0 },
     visible: {
       ...(finalVariants.visible as any),
       transition: {
@@ -139,8 +139,8 @@ export const RevealOnScroll = ({
         staggerChildren: stagger,
         delayChildren: delay,
         ...(finalVariants.visible &&
-        typeof finalVariants.visible === "object" &&
-        "transition" in finalVariants.visible
+          typeof finalVariants.visible === "object" &&
+          "transition" in finalVariants.visible
           ? (finalVariants.visible as any).transition
           : {}),
       },
@@ -157,8 +157,8 @@ export const RevealOnScroll = ({
     >
       {stagger > 0
         ? React.Children.map(children, (child) => (
-            <motion.div variants={finalVariants}>{child}</motion.div>
-          ))
+          <motion.div variants={finalVariants}>{child}</motion.div>
+        ))
         : children}
     </motion.div>
   );

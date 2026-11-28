@@ -1,10 +1,14 @@
 import { prisma } from '../lib/db.js';
-import { cache } from '../lib/cache.js';
 import NotificationManager from './NotificationManager.js';
 import logger from '../lib/logger.js';
 import { AuctionStatus } from '@prisma/client';
 import redisClient, { getRedisReady } from '../lib/redis.js';
-import { isReserveMet } from '../utils/auctionRules.js';
+import { BUY_NOW_HOLD_MS, isReserveMet } from '../utils/auctionRules.js';
+import { getCommissionRate } from '../lib/platformSettings.js';
+import { releaseDuePayouts } from './PaymentSettlementService.js';
+
+/** Wypłaty dla sprzedających sprawdzamy co 5 minut, nie przy każdym przebiegu. */
+const PAYOUT_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
  * Cron job responsible for closing ended auctions.
@@ -14,6 +18,7 @@ export class AuctionCronService {
   private static instance: AuctionCronService;
   private interval: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
+  private lastPayoutRun = 0;
 
   private constructor() {}
 
@@ -63,6 +68,7 @@ export class AuctionCronService {
 
         await this.checkEndingAuctions();
         await NotificationManager.checkEndingAuctions();
+        await this.releasePayouts();
       } catch (error) {
         logger.error('Error in auction cron job:', error);
       } finally {
@@ -98,6 +104,21 @@ export class AuctionCronService {
   }
 
   /**
+   * Automatyczne wypłaty: sprzedaże, którym minął termin albo kupujący
+   * potwierdził odbiór, idą na konto Stripe sprzedającego.
+   */
+  private async releasePayouts() {
+    if (Date.now() - this.lastPayoutRun < PAYOUT_INTERVAL_MS) return;
+    this.lastPayoutRun = Date.now();
+    try {
+      const { released } = await releaseDuePayouts();
+      if (released) logger.info(`Released ${released} seller payout(s)`);
+    } catch (err) {
+      logger.error('Seller payout run failed', err);
+    }
+  }
+
+  /**
    * Core logic: Transactional check and update of ending auctions
    */
   private async checkEndingAuctions() {
@@ -117,7 +138,16 @@ export class AuctionCronService {
             status: AuctionStatus.ACTIVE,
             endTime: {
               lte: now
-            }
+            },
+            // Ktoś płaci za „Kup teraz” – aukcję zamykamy dopiero, gdy płatność
+            // się zakończy albo sesja Stripe wygaśnie.
+            payments: {
+              none: {
+                type: 'BUY_NOW',
+                status: { in: ['INITIATED', 'PENDING'] },
+                createdAt: { gt: new Date(now.getTime() - BUY_NOW_HOLD_MS) },
+              },
+            },
           },
           include: { seller: true },
           orderBy: { endTime: 'asc' },
@@ -157,10 +187,7 @@ export class AuctionCronService {
               if (highestBid?.bidderId && reserveMet) {
                 const winnerId = highestBid.bidderId;
                 const finalPrice = Number(highestBid.amount);
-                const cachedSettings = cache.get<{ commission?: number }>('system:platform_settings');
-                const commissionRate = (typeof cachedSettings?.commission === 'number' && cachedSettings.commission >= 0)
-                  ? cachedSettings.commission / 100
-                  : 0.1;
+                const commissionRate = getCommissionRate();
                 const commissionAmount = Number((finalPrice * commissionRate).toFixed(2));
 
                 await tx.auction.update({

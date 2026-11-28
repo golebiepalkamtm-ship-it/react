@@ -23,11 +23,11 @@ export const validate = (schema: z.ZodSchema, options?: {
         console.error('❌ Validation failed:', JSON.stringify({
           path: req.path,
           body: data,
-          errors: result.error.errors
+          errors: result.error.issues
         }, null, 2));
         return res.status(400).json({
           error: 'Validation failed',
-          details: result.error.errors.map(e => ({
+          details: result.error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code
@@ -42,7 +42,7 @@ export const validate = (schema: z.ZodSchema, options?: {
       if (error instanceof ZodError) {
         return res.status(400).json({
           error: 'Validation failed',
-          details: error.errors.map(e => ({
+          details: error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code
@@ -69,7 +69,7 @@ export const validateQuery = (schema: z.ZodSchema, options?: { sanitize?: boolea
       if (!result.success) {
         return res.status(400).json({
           error: 'Query validation failed',
-          details: result.error.errors.map(e => ({
+          details: result.error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code
@@ -77,13 +77,13 @@ export const validateQuery = (schema: z.ZodSchema, options?: { sanitize?: boolea
         });
       }
       
-      req.query = result.data;
+      req.query = result.data as any;
       next();
     } catch (error) {
       if (error instanceof ZodError) {
         return res.status(400).json({
           error: 'Query validation failed',
-          details: error.errors.map(e => ({
+          details: error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code
@@ -103,7 +103,7 @@ export const validateParams = (schema: z.ZodSchema) => {
       if (!result.success) {
         return res.status(400).json({
           error: 'Params validation failed',
-          details: result.error.errors.map(e => ({
+          details: result.error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code
@@ -111,13 +111,13 @@ export const validateParams = (schema: z.ZodSchema) => {
         });
       }
       
-      req.params = result.data;
+      req.params = result.data as any;
       next();
     } catch (error) {
       if (error instanceof ZodError) {
         return res.status(400).json({
           error: 'Params validation failed',
-          details: error.errors.map(e => ({
+          details: error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code
@@ -149,7 +149,7 @@ export const validateCombined = (
         const bodyResult = bodySchema.safeParse(bodyData);
         
         if (!bodyResult.success) {
-          errors.push(...bodyResult.error.errors.map(e => ({
+          errors.push(...bodyResult.error.issues.map(e => ({
             path: `body.${e.path.join('.')}`,
             message: e.message,
             code: e.code
@@ -169,13 +169,13 @@ export const validateCombined = (
         const queryResult = querySchema.safeParse(queryData);
         
         if (!queryResult.success) {
-          errors.push(...queryResult.error.errors.map(e => ({
+          errors.push(...queryResult.error.issues.map(e => ({
             path: `query.${e.path.join('.')}`,
             message: e.message,
             code: e.code
           })));
         } else {
-          req.query = queryResult.data;
+          req.query = queryResult.data as any;
         }
       }
       
@@ -184,13 +184,13 @@ export const validateCombined = (
         const paramsResult = paramsSchema.safeParse(req.params);
         
         if (!paramsResult.success) {
-          errors.push(...paramsResult.error.errors.map(e => ({
+          errors.push(...paramsResult.error.issues.map(e => ({
             path: `params.${e.path.join('.')}`,
             message: e.message,
             code: e.code
           })));
         } else {
-          req.params = paramsResult.data;
+          req.params = paramsResult.data as any;
         }
       }
       
@@ -206,7 +206,7 @@ export const validateCombined = (
       if (error instanceof ZodError) {
         return res.status(400).json({
           error: 'Validation failed',
-          details: error.errors.map(e => ({
+          details: error.issues.map(e => ({
             path: e.path.join('.'),
             message: e.message,
             code: e.code

@@ -23,6 +23,8 @@ jobs:
         run: npm --prefix server run prisma:generate
         env:
           DATABASE_URL: postgresql://localhost:5432/ci
+      - name: Typecheck (client)
+        run: npm run typecheck
       - name: Typecheck (server)
         run: npm --prefix server run type-check
       - name: Lint

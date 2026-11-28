@@ -115,7 +115,7 @@ export const PremiumTextReveal = ({
       },
     };
 
-    const { from, to } = animations[animation];
+    const { from, to } = animations[animation] ?? animations.fadeUp!;
 
     gsap.set(elements, from);
 
@@ -195,10 +195,7 @@ export const TypewriterText = ({
 
     const spans = containerRef.current.querySelectorAll('span');
 
-    const tl = gsap.timeline({
-      delay,
-      onComplete,
-    });
+    const tl = gsap.timeline(onComplete ? { delay, onComplete } : { delay });
 
     spans.forEach((span, i) => {
       tl.to(span, {

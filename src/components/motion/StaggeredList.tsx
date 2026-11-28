@@ -67,7 +67,7 @@ export const StaggeredList = ({
     },
   };
 
-  const MotionComponent = motion[as];
+  const MotionComponent = motion[as] as React.ComponentType<any>;
 
   // Handle children - wrap each child in a motion div if needed
   const childrenArray = Children.toArray(children);
@@ -136,7 +136,7 @@ export const StaggeredItem = ({
   as?: MotionTag;
 }) => {
   const safeVariants = getVariants(variants);
-  const MotionComponent = motion[as];
+  const MotionComponent = motion[as] as React.ComponentType<any>;
 
   return (
     <MotionComponent variants={safeVariants} className={className}>

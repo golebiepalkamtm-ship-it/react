@@ -29,41 +29,56 @@ export const useDistortion = (
   useEffect(() => {
     const host = hostRef.current;
     const canvas = canvasRef.current;
-    const initialSrc = srcRef.current;
-    if (!host || !canvas || !initialSrc || !canUseDistortion()) return;
+    if (!host || !canvas || !hasSource || !canUseDistortion()) return;
 
-    let renderer: DistortionRenderer;
-    try {
-      renderer = new DistortionRenderer(canvas, optionsRef.current);
-    } catch (err) {
-      console.warn("WebGL wyłączony, zostaje zwykłe zdjęcie:", err);
-      return;
-    }
-    renderer.add(host, initialSrc);
-    rendererRef.current = renderer;
-
-    // Rysujemy tylko, gdy zdjęcie jest na ekranie.
+    let renderer: DistortionRenderer | null = null;
     let onScreen = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      onScreen = entry?.isIntersecting ?? false;
-    });
-    observer.observe(host);
+    let destroyed = false;
 
-    // Prędkość z Lenisa (px na klatkę) – przy szybkim scrollu zdjęcie
-    // wygina się i rozszczepia kanały RGB jak w poziomym przejeździe.
     const velocityOf = () =>
       gsap.utils.clamp(-1, 1, ((window as any).lenis?.velocity ?? 0) / 40);
 
     const tick = (_time: number, deltaTime: number) => {
-      if (onScreen) renderer.render(velocityOf(), deltaTime / (1000 / 60));
+      if (onScreen && renderer) {
+        renderer.render(velocityOf(), deltaTime / (1000 / 60));
+      }
     };
-    gsap.ticker.add(tick);
+
+    const initRenderer = () => {
+      if (destroyed || renderer) return;
+      const initialSrc = srcRef.current;
+      if (!initialSrc) return;
+      try {
+        renderer = new DistortionRenderer(canvas, optionsRef.current);
+        renderer.add(host, initialSrc);
+        rendererRef.current = renderer;
+        gsap.ticker.add(tick);
+      } catch (err) {
+        console.warn("WebGL wyłączony, zostaje zwykłe zdjęcie:", err);
+      }
+    };
+
+    // Inicjalizuj WebGL dopiero gdy sekcja zbliża się do ekranu (oszczędza GPU na starcie).
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const isNear = entry?.isIntersecting ?? false;
+        onScreen = isNear;
+        if (isNear && !renderer) {
+          initRenderer();
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    observer.observe(host);
 
     return () => {
+      destroyed = true;
       gsap.ticker.remove(tick);
       observer.disconnect();
-      renderer.destroy();
-      rendererRef.current = null;
+      if (renderer) {
+        renderer.destroy();
+        rendererRef.current = null;
+      }
     };
   }, [hostRef, canvasRef, hasSource]);
 

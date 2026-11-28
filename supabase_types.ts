@@ -461,7 +461,10 @@ export type Database = {
           phone: string | null
           postal_code: string | null
           role: string | null
+          seller_activation_paid: boolean
           street: string | null
+          stripe_connect_id: string | null
+          stripe_customer_id: string | null
           trust_score: number | null
           updated_at: string
         }
@@ -482,7 +485,10 @@ export type Database = {
           phone?: string | null
           postal_code?: string | null
           role?: string | null
+          seller_activation_paid?: boolean
           street?: string | null
+          stripe_connect_id?: string | null
+          stripe_customer_id?: string | null
           trust_score?: number | null
           updated_at?: string
         }
@@ -503,7 +509,10 @@ export type Database = {
           phone?: string | null
           postal_code?: string | null
           role?: string | null
+          seller_activation_paid?: boolean
           street?: string | null
+          stripe_connect_id?: string | null
+          stripe_customer_id?: string | null
           trust_score?: number | null
           updated_at?: string
         }

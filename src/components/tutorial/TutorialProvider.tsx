@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { whenHeroLanded } from "@/lib/heroSignal";
 import {
   TUTORIAL_TRACKS,
   TUTORIAL_STORAGE_KEYS,
@@ -109,16 +110,24 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     // samouczka – zasłaniałby stronę. Ręczne uruchomienie (restart) działa dalej.
     if (navigator.webdriver) return;
 
+    // Na stronie głównej samouczek wchodzi dopiero, gdy gołąb w hero
+    // wyląduje – wcześniej zasłaniałby lot. Gdzie indziej: 2 s po wejściu.
+    let stopWaiting = () => {};
     const timer = setTimeout(() => {
-      const track = detectTrack(user, profile);
-      if (track) {
-        autoStartedRef.current = true;
-        setActiveTrack(track);
-        setStepIndex(0);
-      }
-    }, 2000); // 2s delay after page load
+      stopWaiting = whenHeroLanded(() => {
+        const track = detectTrack(user, profile);
+        if (track) {
+          autoStartedRef.current = true;
+          setActiveTrack(track);
+          setStepIndex(0);
+        }
+      });
+    }, 2000);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      stopWaiting();
+    };
   }, [user, profile]);
 
   const next = useCallback(() => {

@@ -4,8 +4,8 @@ import gsap from "gsap";
 import { markPreloaderDone, markPreloaderRunning } from "@/lib/preloaderSignal";
 
 const SESSION_KEY = "pmtm-preloader-seen";
-const MIN_DURATION = 1.6; // s – licznik nie przeskakuje do 100 w mgnieniu oka
-const MAX_WAIT = 4500; // ms – nigdy nie trzymamy strony dłużej
+const MIN_DURATION = 2.8; // s – spokojne wejście marki, licznik nie przeskakuje do 100
+const MAX_WAIT = 5000; // ms – nigdy nie trzymamy strony dłużej
 
 const shouldShow = () => {
   if (typeof window === "undefined") return false;
@@ -55,9 +55,6 @@ export const Preloader = () => {
   useLayoutEffect(() => {
     if (!visible || !rootRef.current) return;
 
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
     // Lenis powstaje w useEffect providera, czyli już po tym efekcie –
     // zatrzymujemy go w następnej klatce, gdy instancja na pewno istnieje.
     const stopScrollId = requestAnimationFrame(() => {
@@ -79,12 +76,12 @@ export const Preloader = () => {
       gsap.fromTo(
         nameRef.current,
         { yPercent: 110 },
-        { yPercent: 0, duration: 1, ease: "expo.out", delay: 0.1 },
+        { yPercent: 0, duration: 1.5, ease: "expo.out", delay: 0.2 },
       );
 
       const fill = gsap.to(progress, {
         value: 90,
-        duration: reduced ? 0.2 : MIN_DURATION,
+        duration: MIN_DURATION,
         ease: "power2.inOut",
         onUpdate: render,
       });
@@ -106,23 +103,18 @@ export const Preloader = () => {
 
         exit.to(progress, {
           value: 100,
-          duration: reduced ? 0.1 : 0.5,
+          duration: 0.7,
           ease: "power3.out",
           onUpdate: render,
         });
 
-        if (reduced) {
-          exit
-            .to(rootRef.current, { autoAlpha: 0, duration: 0.3 })
-            .add(markPreloaderDone, "<");
-          return;
-        }
-
+        // Pełna kurtyna także przy prefers-reduced-motion – to wejście
+        // marki, jak lot w hero (decyzja właściciela strony).
         exit
           .to(
             [counterRef.current, nameRef.current],
-            { yPercent: -110, duration: 0.7, ease: "expo.in", stagger: 0.05 },
-            "+=0.15",
+            { yPercent: -110, duration: 0.9, ease: "expo.in", stagger: 0.07 },
+            "+=0.35",
           )
           .to(
             barRef.current,
@@ -136,20 +128,20 @@ export const Preloader = () => {
           .addLabel("lift")
           .to(curtainRef.current, {
             yPercent: -100,
-            duration: 1.1,
+            duration: 1.6,
             ease: "expo.inOut",
           }, "lift")
           .to(edgeRef.current, {
             scaleY: 1,
-            duration: 0.55,
+            duration: 0.8,
             ease: "power2.in",
           }, "lift")
           .to(edgeRef.current, {
             scaleY: 0,
-            duration: 0.55,
+            duration: 0.8,
             ease: "power2.out",
-          }, "lift+=0.55")
-          .add(markPreloaderDone, "lift+=0.35");
+          }, "lift+=0.8")
+          .add(markPreloaderDone, "lift+=0.5");
       };
 
       Promise.all([waitForAssets(), fill.then()]).then(finish);

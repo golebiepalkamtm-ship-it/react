@@ -45,41 +45,64 @@ describe('Security Integration Tests', () => {
       expect(response.body.status).toBe('OK');
     });
 
-    // These tests require NODE_ENV=production to rely on csrfSync/middleware logic which is disabled in test env
-    // to simplify integration testing of other features.
-    it.skip('should block POST without Origin or Referer', async () => {
-      const response = await request(app)
-        .post('/api/test-csrf')
-        .set('Content-Type', 'application/json')
-        .send({ test: 'data' })
-        .expect(403);
+    it('should block cookie/session POST without CSRF token when CSRF enforcement is enabled', async () => {
+      process.env.FORCE_CSRF_IN_TEST = 'true';
+      try {
+        const response = await request(app)
+          .post('/api/test-csrf')
+          .set('Origin', 'https://www.palkamtm.pl')
+          .set('Content-Type', 'application/json')
+          .send({ test: 'data' })
+          .expect(403);
 
-      expect(response.body.error).toMatch(/Missing Origin header|Invalid origin/);
+        expect(response.body.code).toBe('EBADCSRFTOKEN');
+      } finally {
+        delete process.env.FORCE_CSRF_IN_TEST;
+      }
     });
 
-    it.skip('should require X-Requested-With for multipart uploads', async () => {
-      const response = await request(app)
-        .post('/api/upload/image')
-        .attach('file', Buffer.from('fake image'), 'test.jpg')
-        .field('auctionId', '00000000-0000-0000-0000-000000000000')
-        .set('Origin', 'https://www.palkamtm.pl')
-        .set('Referer', 'https://www.palkamtm.pl')
-        .set('x-test-bypass-auth', 'true')
-        .expect(403);
+    it('should allow session POST when valid CSRF token from /api/csrf-token is supplied', async () => {
+      process.env.FORCE_CSRF_IN_TEST = 'true';
+      try {
+        const agent = request.agent(app);
+        const tokenRes = await agent.get('/api/csrf-token').expect(200);
+        const csrfToken = tokenRes.body.csrfToken;
+        expect(csrfToken).toBeTruthy();
 
-      expect(response.body.error).toMatch(/Missing X-Requested-With header for multipart upload/);
+        const response = await agent
+          .post('/api/test-csrf')
+          .set('Origin', 'https://www.palkamtm.pl')
+          .set('x-csrf-token', csrfToken)
+          .set('Content-Type', 'application/json')
+          .send({ test: 'data' })
+          .expect(200);
+
+        expect(response.body.message).toBe('CSRF test endpoint');
+      } finally {
+        delete process.env.FORCE_CSRF_IN_TEST;
+      }
     });
 
-    it.skip('should require X-Requested-With for JSON requests', async () => {
-      const response = await request(app)
-        .post('/api/test-csrf')
-        .set('Origin', 'https://www.palkamtm.pl')
-        .set('Content-Type', 'application/json')
-        .set('x-test-bypass-auth', 'true')
-        .send({ test: 'data' })
-        .expect(403);
+    it('should skip CSRF token check when Bearer Authorization header is present', async () => {
+      process.env.FORCE_CSRF_IN_TEST = 'true';
+      try {
+        const bearerToken = jwt.sign(
+          { sub: 'csrf-bearer-user', role: 'USER' },
+          validatedEnv.JWT_SECRET,
+          { expiresIn: '5m' },
+        );
+        const response = await request(app)
+          .post('/api/test-csrf')
+          .set('Origin', 'https://www.palkamtm.pl')
+          .set('Authorization', `Bearer ${bearerToken}`)
+          .set('Content-Type', 'application/json')
+          .send({ test: 'data' })
+          .expect(200);
 
-      expect(response.body.error).toMatch(/Missing X-Requested-With header/);
+        expect(response.body.message).toBe('CSRF test endpoint');
+      } finally {
+        delete process.env.FORCE_CSRF_IN_TEST;
+      }
     });
   });
 

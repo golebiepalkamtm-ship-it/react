@@ -2,18 +2,32 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { CheckCircle, Clock } from "lucide-react";
+import { CheckCircle, Clock, Loader2, XCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { paymentService, type PaymentSessionInfo } from "@/services/paymentService";
 
 const typeLabels: Record<string, string> = {
   BUY_NOW: "Zakup zakończony!",
+  WON_AUCTION: "Aukcja opłacona!",
   LISTING_FEE: "Opłata za wystawienie!",
   COMMISSION: "Prowizja opłacona!",
 };
 
+const statusLabels: Record<string, string> = {
+  SUCCEEDED: "Opłacono",
+  PENDING: "Czeka na potwierdzenie",
+  INITIATED: "Rozpoczęto",
+  FAILED: "Nieudana",
+  CANCELLED: "Anulowana",
+  REFUNDED: "Zwrócona",
+};
+
+/** Ile razy pytamy o wynik płatności BLIK (co 3 s, razem ok. 1,5 min). */
+const MAX_POLLS = 30;
+
 const typeDescriptions: Record<string, string> = {
-  BUY_NOW: "Pomyślnie zakupiłeś przedmiot z aukcji.",
+  BUY_NOW: "Pomyślnie zakupiłeś przedmiot z aukcji. Po odebraniu ptaka potwierdź odbiór w panelu (Płatności).",
+  WON_AUCTION: "Wygrana aukcja jest opłacona. Po odebraniu ptaka potwierdź odbiór w panelu (Płatności).",
   LISTING_FEE: "Aukcja jest teraz widoczna publicznie.",
   COMMISSION: "Prowizja serwisu została opłacona.",
 };
@@ -35,13 +49,35 @@ const AuctionSuccess = () => {
       return;
     }
 
-    paymentService
-      .getSessionInfo(sessionId, session.access_token)
-      .then(setData)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "Nie udało się pobrać danych"),
-      )
-      .finally(() => setLoading(false));
+    // BLIK potwierdza się kilka sekund po powrocie ze Stripe – dopytujemy,
+    // aż płatność będzie opłacona albo odrzucona.
+    let cancelled = false;
+    let timer: number | undefined;
+    let polls = 0;
+    const token = session.access_token;
+    const load = () => {
+      paymentService
+        .getSessionInfo(sessionId, token)
+        .then((info) => {
+          if (cancelled) return;
+          setData(info);
+          setLoading(false);
+          const settled = ["SUCCEEDED", "FAILED", "CANCELLED", "REFUNDED"].includes(info.status);
+          if (!settled && polls++ < MAX_POLLS) {
+            timer = window.setTimeout(load, 3000);
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : "Nie udało się pobrać danych");
+          setLoading(false);
+        });
+    };
+    load();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [sessionId, session?.access_token]);
 
   const formatPrice = (value: number) =>
@@ -85,8 +121,22 @@ const AuctionSuccess = () => {
     );
   }
 
-  const title = typeLabels[data.type] ?? "Płatność zakończona";
-  const description = typeDescriptions[data.type] ?? "Dziękujemy za płatność.";
+  const isPaid = data.status === "SUCCEEDED";
+  const isFailed = ["FAILED", "CANCELLED"].includes(data.status);
+  const title = isPaid
+    ? typeLabels[data.type] ?? "Płatność zakończona"
+    : isFailed
+      ? "Płatność nie doszła do skutku"
+      : data.status === "REFUNDED"
+        ? "Płatność została zwrócona"
+        : "Czekamy na potwierdzenie płatności";
+  const description = isPaid
+    ? typeDescriptions[data.type] ?? "Dziękujemy za płatność."
+    : isFailed
+      ? "Pieniądze nie zostały pobrane. Możesz spróbować ponownie ze strony aukcji."
+      : data.status === "REFUNDED"
+        ? "Aukcja została sprzedana, zanim płatność się zakończyła – pieniądze wracają na Twoje konto."
+        : "Potwierdź płatność w aplikacji banku (BLIK). Ta strona odświeży się sama.";
 
   return (
     <div className="min-h-screen">
@@ -95,7 +145,13 @@ const AuctionSuccess = () => {
         <div className="max-w-2xl mx-auto px-4">
           <div className="rounded-2xl border border-white/25 bg-black/70 backdrop-blur-xl p-8">
             <div className="text-center mb-8">
-              <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
+              {isPaid ? (
+                <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
+              ) : isFailed || data.status === "REFUNDED" ? (
+                <XCircle className="w-16 h-16 text-amber-400 mx-auto mb-4" />
+              ) : (
+                <Loader2 className="w-16 h-16 text-amber-300 mx-auto mb-4 animate-spin" />
+              )}
               <h1 className="font-display text-3xl text-foreground font-bold mb-2">
                 {title}
               </h1>
@@ -115,7 +171,7 @@ const AuctionSuccess = () => {
                 <span className="text-muted-foreground flex items-center gap-2">
                   <Clock className="w-4 h-4" /> Status
                 </span>
-                <span className="font-semibold">{data.status}</span>
+                <span className="font-semibold">{statusLabels[data.status] ?? data.status}</span>
               </div>
             </div>
 

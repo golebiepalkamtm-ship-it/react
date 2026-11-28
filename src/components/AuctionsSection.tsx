@@ -4,6 +4,8 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UnifiedAuctionCard } from "@/components/auction/UnifiedAuctionCard";
 import { useAuctions } from "@/hooks/useAuctions";
+import { useAuth } from "@/contexts/AuthContext";
+import { auctionService } from "@/services/auctionService";
 import { motion } from "framer-motion";
 import { buttonMicro } from "@/components/motion";
 import { gsap, ScrollTrigger } from "@/lib/gsapConfig";
@@ -16,10 +18,30 @@ const AuctionsSection = () => {
   const ctaRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
 
+  const { session } = useAuth();
+  const [watchedIds, setWatchedIds] = useState<Set<string>>(() => new Set());
   const { auctions, isLoading } = useAuctions({
-    status: "active",
+    status: "ACTIVE",
     sortBy: "newest",
   });
+
+  useEffect(() => {
+    const token = session?.access_token;
+    if (!token) {
+      setWatchedIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    auctionService
+      .getWatchlist(token)
+      .then((list) => {
+        if (!cancelled) setWatchedIds(new Set(list.map((a) => a.id)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.access_token]);
 
   const [shouldShowSkeletons, setShouldShowSkeletons] = useState(false);
 
@@ -125,6 +147,7 @@ const AuctionsSection = () => {
                 viewsCount={auction.views ?? 0}
                 bidsCount={auction._count?.bids ?? auction.bids?.length ?? 0}
                 featured={index === 1}
+                isWatched={watchedIds.has(auction.id)}
                 nowMs={now}
               />
             ))}

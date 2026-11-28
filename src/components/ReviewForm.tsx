@@ -38,10 +38,11 @@ export const ReviewForm: React.FC<ReviewFormProps> = ({
     setError(null);
 
     try {
+      const trimmedComment = comment.trim();
       const reviewData: CreateReviewRequest = {
         auctionId,
         rating,
-        comment: comment.trim() || undefined,
+        ...(trimmedComment ? { comment: trimmedComment } : {}),
       };
 
       await reviewService.createReview(reviewData, session.access_token);

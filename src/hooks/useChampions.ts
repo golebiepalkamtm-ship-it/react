@@ -88,7 +88,7 @@ export const useChampions = () => {
                 }
               } catch { void 0; }
               
-              const ringFromImage = item.image.split('_')[0].replace(/t$/i, '').replace(/\.jpg$/i, '').replace(/\.png$/i, '').toUpperCase();
+              const ringFromImage = (item.image.split('_')[0] ?? '').replace(/t$/i, '').replace(/\.jpg$/i, '').replace(/\.png$/i, '').toUpperCase();
               
               const pedigreePath = item.pedigree ? path(`/champions/${item.id}/pedigree/${encodeURIComponent(item.pedigree)}`) : undefined;
               
@@ -104,10 +104,10 @@ export const useChampions = () => {
                 images: finalImages,
                 color: data?.color || 'Unknown',
                 ringNumber: (data?.ringNumber || ringFromImage).toUpperCase(),
-                gender: data?.gender,
-                weight: data?.weight,
-                breeder: data?.breeder,
-                pedigree: pedigreePath,
+                ...(data?.gender !== undefined ? { gender: data.gender } : {}),
+                ...(data?.weight !== undefined ? { weight: data.weight } : {}),
+                ...(data?.breeder !== undefined ? { breeder: data.breeder } : {}),
+                ...(pedigreePath !== undefined ? { pedigree: pedigreePath } : {}),
               };
               
               return champion;

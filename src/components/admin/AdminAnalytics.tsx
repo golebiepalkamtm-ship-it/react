@@ -279,7 +279,7 @@ export const AdminAnalytics: React.FC<AdminAnalyticsProps> = ({
                 {roleData.map((_, index) => (
                   <Cell
                     key={`cell-${index}`}
-                    fill={COLORS[index % COLORS.length]}
+                    fill={COLORS[index % COLORS.length] ?? "#A68E4E"}
                   />
                 ))}
               </Pie>

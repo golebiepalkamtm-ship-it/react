@@ -9,15 +9,15 @@ export interface Notification {
   id: string;
   type: NotificationType;
   title: string;
-  message?: string;
-  duration?: number; // 0 = permanent (manual dismiss only)
-  priority?: NotificationPriority;
+  message?: string | undefined;
+  duration?: number | undefined; // 0 = permanent (manual dismiss only)
+  priority?: NotificationPriority | undefined;
   action?: {
     label: string;
     onClick: () => void;
-  };
-  groupKey?: string; // For deduplication
-  count?: number; // For grouped notifications
+  } | undefined;
+  groupKey?: string | undefined; // For deduplication
+  count?: number | undefined; // For grouped notifications
 }
 
 interface NotificationState {
@@ -70,11 +70,14 @@ export const useNotificationStore = create<NotificationState>()(
               if (existingIndex !== -1) {
                 // Increment count instead of adding new notification
                 const updated = [...state.notifications];
-                updated[existingIndex] = {
-                  ...updated[existingIndex],
-                  count: (updated[existingIndex].count || 1) + 1,
-                  id: id, // Update ID to reset timing if needed
-                };
+                const existing = updated[existingIndex];
+                if (existing) {
+                  updated[existingIndex] = {
+                    ...existing,
+                    count: (existing.count || 1) + 1,
+                    id: id, // Update ID to reset timing if needed
+                  };
+                }
                 return { notifications: updated };
               }
             }

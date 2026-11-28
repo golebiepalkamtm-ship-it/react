@@ -4,12 +4,16 @@ import Footer from "@/components/Footer";
 import { motion } from "framer-motion";
 import { FileText, ShieldCheck, Scale, Gavel } from "lucide-react";
 
-const TermsPage = () => {
+interface TermsPageProps {
+  mode?: "terms" | "sales";
+}
+
+const TermsPage: React.FC<TermsPageProps> = ({ mode = "terms" }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, []);
+  }, [mode]);
 
   const sections = [
     {
@@ -87,8 +91,12 @@ const TermsPage = () => {
             className="text-center mb-16"
           >
             <h1 className="font-display text-4xl md:text-5xl lg:text-6xl font-bold mb-6 tracking-tight">
-              <span className="heading-black">Regulamin</span>{" "}
-              <span className="gold-heading">Serwisu</span>
+              <span className="heading-black">
+                {mode === "sales" ? "Warunki" : "Regulamin"}
+              </span>{" "}
+              <span className="gold-heading">
+                {mode === "sales" ? "Sprzedaży" : "Serwisu"}
+              </span>
             </h1>
             <div className="h-1 w-24 bg-gold mx-auto rounded-full mb-8 shadow-[0_0_15px_rgba(166,142,78,0.5)]" />
             <p className="text-zinc-400 text-lg md:text-xl uppercase tracking-[0.2em] font-medium">
@@ -97,7 +105,12 @@ const TermsPage = () => {
           </motion.div>
 
           <div className="space-y-8">
-            {sections.map((section, index) => (
+            {(mode === "sales"
+              ? sections.filter((s) =>
+                  ["buyer-rules", "seller-rules", "payments", "liability"].includes(s.id),
+                )
+              : sections
+            ).map((section, index) => (
               <motion.section
                 key={section.id}
                 initial={{ opacity: 0, x: index % 2 === 0 ? -20 : 20 }}

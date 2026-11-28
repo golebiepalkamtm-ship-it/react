@@ -33,6 +33,7 @@ import { useSocket } from "@/hooks/useSocket";
 import { useOptimizedToast } from "@/hooks/use-optimized-toast";
 import { auctionService } from "@/services/auctionService";
 import { paymentService } from "@/services/paymentService";
+import { useConnectStatus } from "@/hooks/useConnectStatus";
 import { useSEO } from "@/hooks/useSEO";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -76,6 +77,10 @@ type QuickFilterId = (typeof QUICK_FILTERS)[number]["id"];
 
 const AuctionsPage = () => {
   const { user, profile, session } = useAuth();
+  // Sprzedaż wymaga konta Stripe do wypłat (wypłaty są automatyczne)
+  const { status: connectStatus, refresh: refreshConnectStatus } = useConnectStatus(
+    profile?.role === "USER_FULL_VERIFIED",
+  );
   const navigate = useNavigate();
   const { info: showInfo, warning: showWarning } = useOptimizedToast();
 
@@ -107,6 +112,11 @@ const AuctionsPage = () => {
       enabled: !!session?.access_token,
       staleTime: 15000,
     });
+
+  const watchedAuctionIds = useMemo(
+    () => new Set(watchlistAuctions.map((a) => a.id)),
+    [watchlistAuctions],
+  );
 
   const handleWatchlistToggle = useCallback(() => {
     if (!user || !session?.access_token) {
@@ -313,15 +323,13 @@ const AuctionsPage = () => {
         });
         setShowVerificationModal(true);
       },
-      USER_FULL_VERIFIED: () => {
-        const payoutOk =
-          (profile?.payoutMethod === "IBAN" && Boolean(profile?.payoutIban)) ||
-          (profile?.payoutMethod === "BLIK" && Boolean(profile?.payoutPhone || profile?.phone));
-        if (!payoutOk) {
+      USER_FULL_VERIFIED: async () => {
+        const stripeAccount = connectStatus ?? (await refreshConnectStatus());
+        if (!stripeAccount?.ready) {
           setVerificationMessage({
-            title: "Uzupełnij dane do wypłaty",
+            title: "Podłącz konto Stripe do wypłat",
             message:
-              "Zanim wystawisz aukcję, podaj IBAN albo numer BLIK w ustawieniach konta. Bez tego nie da się rozliczyć sprzedaży przez portal.",
+              "Zanim wystawisz aukcję, podłącz konto Stripe w panelu użytkownika (zakładka Płatności). Pieniądze ze sprzedaży, pomniejszone o prowizję, przychodzą tam automatycznie.",
           });
           setShowVerificationModal(true);
           return;
@@ -336,7 +344,7 @@ const AuctionsPage = () => {
         setIsCreateOpen(true);
       },
     }),
-    [profile],
+    [profile, connectStatus, refreshConnectStatus],
   );
 
   const openCreateAuctionFlow = useCallback(() => {
@@ -352,7 +360,7 @@ const AuctionsPage = () => {
     }
     if (!profile) return;
     const action = roleActions[profile.role as keyof typeof roleActions];
-    if (action) action();
+    if (action) void action();
   }, [navigate, profile, roleActions, user]);
 
   const handleCreateAuctionClick = (e?: React.MouseEvent) => {
@@ -794,6 +802,7 @@ const AuctionsPage = () => {
                   bidsCount={auction.bidsCount}
                   watchCount={auction.watchListCount}
                   viewsCount={auction.views}
+                  isWatched={watchedAuctionIds.has(auction.id)}
                   nowMs={now}
                 />
               ))}
@@ -861,11 +870,23 @@ const AuctionsPage = () => {
         title={verificationMessage.title}
         message={verificationMessage.message}
         confirmButton={{
-          text: "Przejdź do ustawień konta",
+          text:
+            profile?.role === "USER_REGISTERED"
+              ? "Zweryfikuj email"
+              : profile?.role === "USER_EMAIL_VERIFIED"
+                ? "Uzupełnij profil"
+                : "Podłącz wypłaty w Stripe",
           onClick: () => {
             setShowVerificationModal(false);
-            setAccountModalTab("payments");
-            setIsAccountOpen(true);
+            if (profile?.role === "USER_REGISTERED") {
+              navigate("/verify-email");
+            } else if (profile?.role === "USER_EMAIL_VERIFIED") {
+              setAccountModalTab("profile");
+              setIsAccountOpen(true);
+            } else {
+              setAccountModalTab("payments");
+              setIsAccountOpen(true);
+            }
           }
         }}
         cancelButton={{

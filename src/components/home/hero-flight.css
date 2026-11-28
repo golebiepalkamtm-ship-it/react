@@ -1,0 +1,298 @@
+/* Hero strony głównej: lot gołębia, napis na koniec.
+   Animowane są tylko transform, opacity i klatki na canvasie. */
+
+.hf {
+  --hf-gold: #a68e4e;
+  --hf-gold-light: #c8ae68;
+  --hf-ink: #f4f4f5;
+  --hf-muted: rgba(244, 244, 245, 0.62);
+  --hf-gutter: clamp(20px, 4vw, 64px);
+  position: relative;
+
+  color: var(--hf-ink);
+  font-family: "Outfit", sans-serif;
+}
+
+/* Telefon: siatka – napis, ptak, tekst z przyciskami. */
+.hf__stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title"
+    "slot"
+    "foot";
+  height: 100svh;
+  min-height: 540px;
+  padding: 84px var(--hf-gutter) 20px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hf__col {
+  display: contents;
+}
+
+.hf__glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(
+      58% 46% at 50% 42%,
+      rgba(166, 142, 78, 0.18),
+      transparent 72%
+    ),
+    linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+}
+
+.hf__title-wrap {
+  grid-area: title;
+  position: relative;
+  z-index: 3;
+  margin-top: 14px;
+  text-align: center;
+}
+
+.hf__title {
+  margin: 0;
+  font-family: "Playfair Display", serif;
+  font-weight: 900;
+  font-size: min(25vw, 14svh);
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  /* Odsłaniany z JS, gdy litery stoją już pod maskami – bez mignięcia. */
+  visibility: hidden;
+}
+
+.hf__word {
+  display: block;
+}
+
+/* Gradient na każdej literze z osobna – maski KineticText mają własne warstwy. */
+.hf__title .kinetic-unit {
+  background: linear-gradient(180deg, #e6d3a0 0%, #b89b55 44%, #7a6530 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.hf__slot {
+  grid-area: slot;
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  pointer-events: none;
+}
+
+/* Kwadratowy kadr stoi na dole slotu. */
+.hf__bird {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 100%;
+  max-width: 100vw;
+  aspect-ratio: 1 / 1;
+  /* `translate` zamiast `transform`: to drugie zostaje dla GSAP. */
+  translate: -50% 0;
+}
+
+.hf__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Wideo po lądowaniu leży dokładnie na canvasie i przenika się z nim. */
+.hf__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: url(#hf-black-key);
+  /* Ptak w 1229.mp4 jest większy i stoi bardziej w lewo niż w ostatniej
+     klatce lotu – skala i przesunięcie z pomiaru, łapy w tym samym miejscu. */
+  transform-origin: 50% 100%;
+  transform: translate(10%, -4%) scale(0.69);
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hf__defs {
+  position: absolute;
+}
+
+.hf__foot {
+  grid-area: foot;
+  position: relative;
+  z-index: 3;
+  display: grid;
+  gap: 16px;
+  padding-top: 12px;
+}
+
+.hf__lead {
+  margin: 0;
+  font-family: "Playfair Display", serif;
+  font-style: italic;
+  font-size: clamp(16px, 4.4vw, 22px);
+  line-height: 1.3;
+  color: var(--hf-ink);
+  text-wrap: balance;
+}
+
+.hf__pitch {
+  display: none;
+  margin: 12px 0 0;
+  max-width: 40ch;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--hf-muted);
+}
+
+.hf__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+.hf__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.hf__cta--primary {
+  padding: 0 26px;
+  border-radius: 999px;
+  background: var(--hf-gold);
+  color: #0a0a0a;
+  transition: background-color 0.3s ease;
+}
+
+.hf__cta--primary:hover {
+  background: var(--hf-gold-light);
+}
+
+.hf__cta--ghost {
+  color: var(--hf-ink);
+  box-shadow: inset 0 -1px 0 var(--hf-gold);
+  transition: color 0.3s ease;
+}
+
+.hf__cta--ghost:hover {
+  color: var(--hf-gold-light);
+}
+
+.hf__cta:focus-visible,
+.hf__hint:focus-visible {
+  outline: 2px solid var(--hf-gold-light);
+  outline-offset: 4px;
+}
+
+.hf__hint {
+  display: none;
+}
+
+@media (min-width: 600px) {
+  .hf__stage {
+    --hf-bird-h: min(108svh, 74vw);
+    display: block;
+    padding: 0;
+  }
+
+  .hf__slot {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Duży ptak po prawej stronie, napis w lewej kolumnie. */
+  .hf__bird {
+    left: auto;
+    right: 5vw;
+    /* Łapy (także gołębia z wideo) stoją ok. 2,5% wysokości kadru nad jego dołem. */
+    bottom: calc(var(--hf-bird-h) * -0.01);
+    height: var(--hf-bird-h);
+    max-width: none;
+    translate: none;
+  }
+
+  /* Lewa kolumna stoi na wysokości gołębia: w ostatniej klatce ptak zajmuje
+     od 33% do 94% wysokości kadru. Napis zaczyna się trochę nad jego głową,
+     przyciski kończą się na wysokości łap (nie wyżej niż tuż pod menu). */
+  .hf__col {
+    position: absolute;
+    left: var(--hf-gutter);
+    top: max(100px, calc(100svh - var(--hf-bird-h) * 0.612 - 12svh));
+    bottom: calc(var(--hf-bird-h) * 0.032);
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: clamp(16px, 3.5svh, 40px);
+    width: min(50vw, 660px);
+  }
+
+  .hf__title-wrap {
+    /* Napis u góry kolumny, tekst z przyciskami zostaje przy łapach. */
+    margin: 0 0 auto;
+    text-align: left;
+  }
+
+  .hf__title {
+    font-size: min(13vw, 21svh);
+  }
+
+  .hf__foot {
+    gap: 22px;
+    padding: 0;
+  }
+
+  .hf__lead {
+    max-width: 30ch;
+    font-size: clamp(19px, 1.5vw, 24px);
+  }
+
+  /* Dodatkowy akapit tylko na wysokim ekranie – na niskim kolumna wchodziłaby pod menu. */
+  @media (min-height: 760px) {
+    .hf__pitch {
+      display: block;
+    }
+  }
+
+  .hf__actions {
+    gap: 14px 28px;
+  }
+
+  .hf__hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 18px;
+    z-index: 3;
+    display: block;
+    width: fit-content;
+    margin-inline: auto;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--hf-muted);
+  }
+
+  .hf__hint-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+}

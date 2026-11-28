@@ -32,6 +32,7 @@ import messageRoutes from "./routes/messages.js";
 import adminRoutes from "./routes/admin.js";
 import notificationRoutes from "./routes/notifications.js";
 import reviewRoutes from "./routes/reviews.js";
+import searchRoutes from "./routes/search.js";
 import paymentRoutes, { stripeWebhookHandler } from "./routes/payments.js";
 import { testCSRFEndpoint } from "./routes/testCSRF.js";
 import metricsRoutes from "./routes/metrics.js";
@@ -251,9 +252,11 @@ const csrfMiddleware: RequestHandler = (req, res, next) => {
     validatedEnv.NODE_ENV === "production" ||
     process.env.CSRF_ENABLED === "true"
   ) {
-    // 4a. Skip only under the automated test runner. A request header must never
-    // be able to switch the protection off.
-    if (process.env.NODE_ENV === "test") {
+    // 4a. Skip only under the automated test runner unless CSRF testing is explicitly enabled.
+    if (
+      process.env.NODE_ENV === "test" &&
+      process.env.FORCE_CSRF_IN_TEST !== "true"
+    ) {
       return next();
     }
     return (csrfProtection as any)(req, res, next);
@@ -261,7 +264,10 @@ const csrfMiddleware: RequestHandler = (req, res, next) => {
 
   // To satisfy security scanners, we'll apply it but allow it to be bypassed in dev if really needed.
   // Defaulting to active but skipping for test env.
-  if (process.env.NODE_ENV === "test") {
+  if (
+    process.env.NODE_ENV === "test" &&
+    process.env.FORCE_CSRF_IN_TEST !== "true"
+  ) {
     return next();
   }
   return (csrfProtection as any)(req, res, next);
@@ -283,11 +289,14 @@ app.use("/api/messages", authMiddleware, messageRoutes);
 app.use("/api/admin", authMiddleware, adminRoutes);
 app.use("/api/notifications", authMiddleware, notificationRoutes);
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/search", searchRoutes);
 app.use("/api/payments", authMiddleware, paymentRoutes);
 
-// Test CSRF endpoint
-app.post("/api/test-csrf", testCSRFEndpoint);
-app.get("/api/test-csrf", testCSRFEndpoint);
+// Test CSRF endpoint (test environment only)
+if (process.env.NODE_ENV === "test") {
+  app.post("/api/test-csrf", testCSRFEndpoint);
+  app.get("/api/test-csrf", testCSRFEndpoint);
+}
 
 import breederMeetingRoutes from "./routes/breederMeetings.js";
 import referenceRoutes from "./routes/references.js";

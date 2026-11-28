@@ -47,6 +47,13 @@ export function sellerDeleteBlockReason(auction: {
 }
 
 /**
+ * How long one buyer holds a "Kup teraz" auction while paying: the Stripe
+ * session lives this long (Stripe's shortest allowed lifetime is 30 min).
+ * Bids, other buyers and closing the auction wait for it.
+ */
+export const BUY_NOW_HOLD_MS = 31 * 60 * 1000;
+
+/**
  * Splits a sale price into the service commission and what the seller receives.
  * The buyer always pays exactly the sale price; the commission is the seller's
  * cost and comes out of the payout.

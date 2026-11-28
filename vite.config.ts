@@ -74,11 +74,7 @@ export default defineConfig(({ mode }) => ({
       ? [
           VitePWA({
             registerType: "autoUpdate",
-            includeAssets: [
-              "favicon.ico",
-              "robots.txt",
-              "apple-touch-icon.png",
-            ],
+            includeAssets: ["favicon.ico", "robots.txt"],
             manifest: {
               name: "Pałka MTM - Champion Pigeon Auctions",
               short_name: "Pałka MTM",
@@ -86,18 +82,6 @@ export default defineConfig(({ mode }) => ({
               theme_color: "#D4AF37",
               background_color: "#0A0B14",
               display: "standalone",
-              icons: [
-                {
-                  src: "/icon-192.png",
-                  sizes: "192x192",
-                  type: "image/png",
-                },
-                {
-                  src: "/icon-512.png",
-                  sizes: "512x512",
-                  type: "image/png",
-                },
-              ],
             },
             workbox: {
               globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
@@ -141,7 +125,7 @@ export default defineConfig(({ mode }) => ({
     include: ["react", "react-dom", "react-router-dom", "socket.io-client"],
   },
   build: {
-    sourcemap: true, // Enable source maps to fix Lighthouse warning
+    sourcemap: mode === "production" ? "hidden" : true,
     rollupOptions: {
       output: {
         manualChunks: (id) => {

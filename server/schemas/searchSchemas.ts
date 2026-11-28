@@ -6,16 +6,16 @@ export const advancedSearchSchema = z.object({
   category: z.string().optional(),
   gender: z.enum(['all', 'male', 'female']).optional(),
   priceRange: z.object({
-    min: z.number().min(0).optional(),
-    max: z.number().min(0).optional(),
+    min: z.coerce.number().min(0).optional(),
+    max: z.coerce.number().min(0).optional(),
   }).optional(),
   ringNumber: z.string().optional(),
   eyeColor: z.string().optional(),
   pigeonColor: z.string().optional(),
   breeder: z.string().optional(),
   sortBy: z.enum(['newest', 'ending-soon', 'price-low', 'price-high']).optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-  page: z.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  page: z.coerce.number().int().min(1).optional(),
 });
 
 export const savedSearchSchema = z.object({

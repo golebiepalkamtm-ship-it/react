@@ -86,16 +86,14 @@ export const AdminSettings: React.FC = () => {
   const [stripeMode, setStripeMode] = useState<"test" | "live">("test");
   const [stripePk, setStripePk] = useState("");
   const [stripeSk, setStripeSk] = useState("");
-  const [stripeWebhook, setStripeWebhook] = useState("");
   const [showSk, setShowSk] = useState(false);
-  const [showWebhook, setShowWebhook] = useState(false);
   const [stripeTesting, setStripeTesting] = useState(false);
   const [stripeTestResult, setStripeTestResult] = useState<
     "idle" | "ok" | "fail"
   >("idle");
 
   // ── Limits & commissions ───────────────────────────────────
-  const [commission, setCommission] = useState("5");
+  const [commission, setCommission] = useState("10");
   const [minBid, setMinBid] = useState("50");
   const [maxAuctions, setMaxAuctions] = useState("10");
   const [limitsSaved, setLimitsSaved] = useState(false);
@@ -128,10 +126,10 @@ export const AdminSettings: React.FC = () => {
       }
     } catch {
       setServices([
-        { label: "Baza danych", endpoint: "/api/health/db", status: "online" },
-        { label: "API Server", endpoint: "/api/health", status: "online" },
-        { label: "Storage", endpoint: "/api/health/storage", status: "online" },
-        { label: "Stripe", endpoint: "/api/health/stripe", status: "online" },
+        { label: "Baza danych", endpoint: "/api/health", status: "offline" },
+        { label: "API Server", endpoint: "/health", status: "offline" },
+        { label: "Storage", endpoint: "/api/upload", status: "offline" },
+        { label: "Stripe", endpoint: "/api/payments", status: "offline" },
       ]);
     } finally {
       setIsPinging(false);
@@ -353,7 +351,7 @@ export const AdminSettings: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div>
-            <p className={LABEL}>Klucz publiczny (pk_)</p>
+            <p className={LABEL}>Opcjonalny klucz publiczny do testu (pk_)</p>
             <input
               type="text"
               value={stripePk}
@@ -363,13 +361,13 @@ export const AdminSettings: React.FC = () => {
             />
           </div>
           <div>
-            <p className={LABEL}>Klucz tajny (sk_)</p>
+            <p className={LABEL}>Opcjonalny klucz tajny do testu (sk_)</p>
             <div className="relative">
               <input
                 type={showSk ? "text" : "password"}
                 value={stripeSk}
                 onChange={(e) => setStripeSk(e.target.value)}
-                placeholder="sk_test_..."
+                placeholder="Pozostaw puste, aby przetestować klucz z ENV serwera"
                 className={INPUT + " pr-10"}
               />
               <button
@@ -383,30 +381,14 @@ export const AdminSettings: React.FC = () => {
           </div>
         </div>
 
-        <div className="mb-5">
-          <p className={LABEL}>Webhook Secret</p>
-          <div className="relative">
-            <input
-              type={showWebhook ? "text" : "password"}
-              value={stripeWebhook}
-              onChange={(e) => setStripeWebhook(e.target.value)}
-              placeholder="whsec_..."
-              className={INPUT + " pr-10"}
-            />
-            <button
-              type="button"
-              onClick={() => setShowWebhook((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors"
-            >
-              {showWebhook ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
+        <p className="text-xs text-white/45 mb-5">
+          Produkcyjne klucze Stripe i Webhook Secret są zarządzane wyłącznie po stronie zmiennych środowiskowych serwera (Railway). Test weryfikuje aktywne połączenie ze Stripe API.
+        </p>
 
         <div className="flex items-center gap-3 flex-wrap">
           <Button
             onClick={testStripe}
-            disabled={stripeTesting || !stripePk}
+            disabled={stripeTesting}
             className="bg-[#A68E4E]/20 border border-[#A68E4E]/30 text-[#A68E4E] hover:bg-[#A68E4E]/30 text-sm"
           >
             {stripeTesting ? (

@@ -38,19 +38,19 @@ export const SmoothScrollProvider = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
     // Interpolacja liniowa (lerp) zamiast krzywej easeOutExpo:
     // easeOutExpo wyrzucał ~70% dystansu w pierwszych klatkach każdego „ząbka” kółka
     // (odczuwalne jako przeskok). Lerp daje ciężki, jednostajnie wygasający ruch.
+    // Wygładzanie działa celowo także przy prefers-reduced-motion – bez niego
+    // na systemie z wyłączonymi animacjami scroll był skokowy (decyzja właściciela).
     const lenis = new Lenis({
-      lerp: prefersReducedMotion ? 1 : 0.045,
+      // Jak na dkton.at: ciągły, płynny scroll, który od razu reaguje na
+      // kółko i miękko wyhamowuje (domyślne tempo Lenisa).
+      lerp: 0.1,
       orientation: "vertical",
       gestureOrientation: "vertical",
-      smoothWheel: !prefersReducedMotion,
-      wheelMultiplier: 0.6,
+      smoothWheel: true,
+      wheelMultiplier: 1,
       touchMultiplier: 1.0,
       infinite: false,
     });
@@ -151,7 +151,7 @@ export const SmoothScrollProvider = ({
 
   return (
     <LenisContext.Provider value={contextValue}>
-      <div ref={wrapperRef} className="smooth-scroll-wrapper overflow-x-hidden">
+      <div ref={wrapperRef} className="smooth-scroll-wrapper">
         {children}
       </div>
     </LenisContext.Provider>

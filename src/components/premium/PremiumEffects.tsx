@@ -139,7 +139,7 @@ export function PremiumTextReveal({
       className={`overflow-hidden ${className}`}
       initial="hidden"
       animate={controls}
-      style={{ perspective: effect === "wave" ? 1000 : undefined }}
+      style={effect === "wave" ? { perspective: 1000 } : {}}
     >
       {splitText()}
     </motion.div>

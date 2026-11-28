@@ -20,9 +20,6 @@ export interface Profile {
   street?: string;
   postal_code?: string;
   country?: string;
-  payoutMethod?: "IBAN" | "BLIK" | string;
-  payoutIban?: string;
-  payoutPhone?: string;
   stripeCustomerId?: string;
   role: UserRole;
   trustScore?: number;
@@ -61,9 +58,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // derived from Auth User to allow UI to render.
     const userWithVerifications: UserWithVerifications = {
       id: authUser.id,
-      email: authUser.email,
+      ...(authUser.email !== undefined ? { email: authUser.email } : {}),
       email_confirmed_at: (authUser as any).email_confirmed_at || (authUser as any).confirmed_at,
-      phone: authUser.phone,
+      ...(authUser.phone !== undefined ? { phone: authUser.phone } : {}),
       phone_confirmed_at: (authUser as any).phone_confirmed_at,
       role: 'USER_REGISTERED'
     };
@@ -90,17 +87,30 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data, error } = await client
         .from('users')
-        .select('id, username, email, avatar_url, role')
+        .select('id, username, email, avatar_url, role, stripe_customer_id, trust_score')
         .eq('id', authUser.id)
-        .eq('isBlocked', false)
-        .eq('isBanned', false)
+        .eq('is_blocked', false)
+        .eq('is_banned', false)
         .single();
 
       if (error) {
         logger.error('Error fetching profile:', error);
         setProfile(await ensureProfile(authUser, null));
       } else {
-        setProfile(await ensureProfile(authUser, (data as Profile | null) ?? null));
+        const raw = data as Record<string, any> | null;
+        const mapped = raw
+          ? ({
+              ...raw,
+              stripeCustomerId: raw.stripeCustomerId ?? raw.stripe_customer_id ?? undefined,
+              trustScore:
+                raw.trustScore !== undefined
+                  ? Number(raw.trustScore)
+                  : raw.trust_score != null
+                    ? Number(raw.trust_score)
+                    : 0,
+            } as Profile)
+          : null;
+        setProfile(await ensureProfile(authUser, mapped));
       }
     } catch (error) {
       logger.error('Error fetching profile:', error);

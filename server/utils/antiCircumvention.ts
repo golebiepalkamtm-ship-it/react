@@ -1,4 +1,4 @@
-import { HIDDEN_CONTACT } from "./sellerPayout.js";
+export const HIDDEN_CONTACT = "*[Dane ukryte do momentu opłacenia aukcji]*";
 
 export function censorText(text: string): string {
   if (!text) return text;

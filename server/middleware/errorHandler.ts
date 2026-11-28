@@ -26,7 +26,22 @@ export const errorHandler = (
     return res.status(400).json({ error: error.message, traceId });
   }
 
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  if ((error as any).code === 'EBADCSRFTOKEN') {
+    logger.warn(`CSRF validation failed: ${req.path}`, { ip: req.ip, traceId });
+    return res.status(403).json({
+      error: 'Invalid or missing CSRF token',
+      code: 'EBADCSRFTOKEN',
+      traceId,
+    });
+  }
+
+  const explicitStatus = (error as any).statusCode ?? (error as any).status;
+  const statusCode =
+    typeof explicitStatus === 'number' && explicitStatus >= 400
+      ? explicitStatus
+      : res.statusCode === 200
+        ? 500
+        : res.statusCode;
   
   // Avoid echoing raw error messages in production to mitigate XSS / info-leak.
   const isProd = process.env.NODE_ENV === 'production';

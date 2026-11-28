@@ -109,17 +109,23 @@ export const Carousel3D = () => {
     [items.length],
   );
 
-  // Wczytaj z wyprzedzeniem zdjęcia wszystkich championów – bez tego każde
-  // przełączenie pokazywało pustą ramkę, zanim obraz zdążył się pobrać.
+  // Wczytaj z wyprzedzeniem tylko bieżące oraz sąsiednie zdjęcia (poprzednie/następne),
+  // zamiast pobierać wszystkie na raz przy starcie strony.
   useEffect(() => {
-    items.forEach((champion) => {
-      const src = champion.images?.[0];
+    if (items.length === 0) return;
+    const indices = new Set([
+      activeIndex,
+      (activeIndex + 1) % items.length,
+      (activeIndex - 1 + items.length) % items.length,
+    ]);
+    indices.forEach((idx) => {
+      const src = items[idx]?.images?.[0];
       if (!src) return;
       const img = new Image();
       img.decoding = "async";
       img.src = src;
     });
-  }, [items]);
+  }, [items, activeIndex]);
 
   useEffect(() => {
     if (!isAutoPlaying) return;

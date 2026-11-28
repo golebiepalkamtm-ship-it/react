@@ -22,14 +22,12 @@ if (enabled) {
   const serviceName = import.meta.env.VITE_OTEL_SERVICE_NAME || 'champion-pigeon-web';
   const endpoint = configuredEndpoint || 'http://localhost:4318/v1/traces';
 
-  const provider = new WebTracerProvider({});
   const exporter = new OTLPTraceExporter({ url: endpoint });
-  provider.addSpanProcessor(new BatchSpanProcessor(exporter) as any);
-
-  // In dev also log to console for quick verification
-  if (import.meta.env.DEV) {
-    provider.addSpanProcessor(new SimpleSpanProcessor(new ConsoleSpanExporter()) as any);
-  }
+  const spanProcessors = [
+    new BatchSpanProcessor(exporter),
+    ...(import.meta.env.DEV ? [new SimpleSpanProcessor(new ConsoleSpanExporter())] : []),
+  ];
+  const provider = new WebTracerProvider({ spanProcessors: spanProcessors as any });
 
   provider.register();
 

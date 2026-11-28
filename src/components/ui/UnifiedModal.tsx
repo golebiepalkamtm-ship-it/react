@@ -16,13 +16,13 @@ export type ModalType = "default" | "success" | "error" | "warning" | "info";
 interface UnifiedModalProps {
   isOpen: boolean;
   onClose: () => void;
-  type?: ModalType;
-  title?: string;
-  message?: string;
-  icon?: LucideIcon;
-  showCloseButton?: boolean;
-  closeOnBackdrop?: boolean;
-  closeOnEscape?: boolean;
+  type?: ModalType | undefined;
+  title?: string | undefined;
+  message?: string | undefined;
+  icon?: LucideIcon | undefined;
+  showCloseButton?: boolean | undefined;
+  closeOnBackdrop?: boolean | undefined;
+  closeOnEscape?: boolean | undefined;
   confirmButton?: {
     text: string;
     onClick: () => void;
@@ -32,15 +32,16 @@ interface UnifiedModalProps {
       | "outline"
       | "secondary"
       | "ghost"
-      | "link";
-    disabled?: boolean;
-  };
+      | "link"
+      | undefined;
+    disabled?: boolean | undefined;
+  } | undefined;
   cancelButton?: {
     text: string;
     onClick: () => void;
-    disabled?: boolean;
-  };
-  children?: React.ReactNode;
+    disabled?: boolean | undefined;
+  } | undefined;
+  children?: React.ReactNode | undefined;
   size?: "sm" | "md" | "lg" | "xl" | "2xl" | "full";
   draggable?: boolean;
   bodyScrollable?: boolean;

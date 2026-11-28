@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Upload, X, File, Image, Video, FileText } from 'lucide-react';
+import { Upload, X, File as FileIcon, Image as ImageIcon, Video, FileText } from 'lucide-react';
 import { useOptimizedToast } from '@/hooks/use-optimized-toast';
 
 interface FileUploadProps {
@@ -30,10 +30,10 @@ const FileUpload = ({
   };
 
   const getFileIcon = (file: File) => {
-    if (file.type.startsWith('image/')) return Image;
+    if (file.type.startsWith('image/')) return ImageIcon;
     if (file.type.startsWith('video/')) return Video;
     if (file.type === 'application/pdf') return FileText;
-    return File;
+    return FileIcon;
   };
 
   const validateFile = (file: File) => {

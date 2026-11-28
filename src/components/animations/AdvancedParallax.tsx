@@ -84,7 +84,7 @@ export const AdvancedParallax = ({
       toVars.opacity = opacity.end;
     }
 
-    const customEase = (progress: number) => easingFunctions[ease](progress);
+    const customEase = (progress: number) => (easingFunctions[ease] ?? ((t: number) => t))(progress);
     
     // Używamy gsap.context() dla prawidłowego cleanup
     const ctx = gsap.context(() => {

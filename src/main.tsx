@@ -1,6 +1,12 @@
 import React from "react";
-import "@/lib/tracing";
 import { createRoot } from "react-dom/client";
+
+if (
+  import.meta.env.VITE_ENABLE_TRACING === "true" &&
+  import.meta.env.VITE_OTEL_EXPORTER_ENDPOINT
+) {
+  void import("@/lib/tracing");
+}
 import App from "./App.tsx";
 import { FeedbackProvider } from "@/components/ui/feedback/FeedbackProvider";
 import "./index.css";

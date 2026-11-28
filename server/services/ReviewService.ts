@@ -25,6 +25,8 @@ export interface ReviewResponse {
   };
 }
 
+const REVIEWABLE_AUCTION_STATUSES = new Set(['COMPLETED', 'ENDED']);
+
 export class ReviewService {
   /**
    * Tworzy nową recenzję
@@ -58,8 +60,8 @@ export class ReviewService {
         throw new Error('Auction not found');
       }
 
-      if (auction.status !== 'ENDED') {
-        throw new Error('Can only review ended auctions');
+      if (!REVIEWABLE_AUCTION_STATUSES.has(String(auction.status).toUpperCase())) {
+        throw new Error('Can only review ended or completed auctions');
       }
 
       // Sprawdzenie czy recenzent jest zwycięzcą aukcji
@@ -86,6 +88,11 @@ export class ReviewService {
         throw new Error('Review already exists for this auction');
       }
 
+      const normalizedComment =
+        typeof data.comment === 'string' && data.comment.trim().length > 0
+          ? data.comment.trim()
+          : null;
+
       // Tworzenie recenzji
       const review = await prisma.review.create({
         data: {
@@ -93,6 +100,7 @@ export class ReviewService {
           reviewerId: data.reviewerId,
           revieweeId: data.revieweeId,
           rating: data.rating,
+          comment: normalizedComment,
         },
         include: {
           reviewer: {
@@ -115,6 +123,7 @@ export class ReviewService {
         reviewerId: review.reviewerId,
         revieweeId: review.revieweeId,
         rating: review.rating,
+        comment: review.comment ?? undefined,
         createdAt: review.createdAt.toISOString(),
         updatedAt: review.updatedAt.toISOString(),
         reviewer: {
@@ -191,6 +200,7 @@ export class ReviewService {
         reviewerId: review.reviewerId,
         revieweeId: review.revieweeId,
         rating: review.rating,
+        comment: review.comment ?? undefined,
         createdAt: review.createdAt.toISOString(),
         updatedAt: review.updatedAt.toISOString(),
         reviewer: {
@@ -268,7 +278,7 @@ export class ReviewService {
         return { canReview: false, reason: 'Auction not found' };
       }
 
-      if (auction.status !== 'ENDED') {
+      if (!REVIEWABLE_AUCTION_STATUSES.has(String(auction.status).toUpperCase())) {
         return { canReview: false, reason: 'Auction has not ended yet' };
       }
 

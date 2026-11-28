@@ -14,7 +14,7 @@ export default defineConfig({
     video: 'retain-on-failure'
   },
   webServer: {
-    command: 'cmd /c "npm run dev > server_e2e.log 2>&1"',
+    command: 'npm run dev',
     url: 'http://localhost:5173',
     reuseExistingServer: true,
     timeout: 120000,

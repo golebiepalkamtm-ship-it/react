@@ -159,7 +159,11 @@ export const PinnedReveal = ({
       right: { start: "inset(0% 100% 0% 0%)", end: "inset(0% 0% 0% 0%)" },
     };
 
-    gsap.set(reveal, { clipPath: clipPaths[direction].start });
+    const clipConfig = clipPaths[direction] ?? {
+      start: "inset(100% 0% 0% 0%)",
+      end: "inset(0% 0% 0% 0%)",
+    };
+    gsap.set(reveal, { clipPath: clipConfig.start });
 
     // Używamy gsap.context() dla prawidłowego cleanup
     const ctx = gsap.context(() => {
@@ -178,7 +182,7 @@ export const PinnedReveal = ({
       tl.to(
         reveal,
         {
-          clipPath: clipPaths[direction].end,
+          clipPath: clipConfig.end,
           ease: "none",
         },
         0,

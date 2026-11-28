@@ -197,7 +197,7 @@ export const auctionService = {
   extractWins(achievements?: string): number | undefined {
     if (!achievements) return undefined;
     const match = achievements.match(/(\d+)\s*(wygranych|wins)/i);
-    return match ? parseInt(match[1]) : undefined;
+    return match?.[1] ? parseInt(match[1], 10) : undefined;
   },
 
   /**

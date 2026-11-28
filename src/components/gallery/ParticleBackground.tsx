@@ -4,7 +4,16 @@
  * Paleta zgodna z kolorystyką projektu (gold/primary/navy)
  */
 import { useEffect, useRef, useCallback } from 'react';
-import { projectColors, hsl } from '@/hooks/useEtherealEffects';
+
+const projectColors = {
+  gold: { h: 45, s: 38, l: 47 },
+  primary: { h: 48, s: 40, l: 56 },
+};
+
+const hsl = (color: { h: number; s: number; l: number }, alpha?: number) =>
+  alpha !== undefined
+    ? `hsla(${color.h}, ${color.s}%, ${color.l}%, ${alpha})`
+    : `hsl(${color.h}, ${color.s}%, ${color.l}%)`;
 
 interface Particle {
   x: number;

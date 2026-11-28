@@ -17,7 +17,13 @@ export const TraitDropdown = ({ label, description, field, icon: Icon, options, 
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const portalRef = useRef<HTMLDivElement | null>(null);
-    const [portalStyle, setPortalStyle] = useState<CSSProperties>({});
+    const [portalStyle, setPortalStyle] = useState<{
+        position: 'fixed';
+        top: number;
+        left: number;
+        width: number;
+        zIndex: number;
+    }>({ position: 'fixed', top: 0, left: 0, width: 0, zIndex: 999999 });
 
     const updatePortalPosition = useCallback(() => {
         if (!containerRef.current) return;

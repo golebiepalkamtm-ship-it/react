@@ -283,13 +283,13 @@ export default function Auth() {
         }
       };
 
-      const targetPath =
+      const safeCallbackPath =
         callbackUrl &&
         callbackUrl !== "/" &&
-        callbackUrl !== "ACCOUNT_MODAL_TRIGGER" &&
-        getSafeRedirectPath(callbackUrl)
+        callbackUrl !== "ACCOUNT_MODAL_TRIGGER"
           ? getSafeRedirectPath(callbackUrl)
-          : "/";
+          : null;
+      const targetPath = safeCallbackPath ?? "/";
 
       if (profile?.role === "USER_REGISTERED") {
         navigate("/verify-email", { replace: true });

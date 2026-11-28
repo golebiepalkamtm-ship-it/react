@@ -318,6 +318,31 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose }) => {
     }
   };
 
+  const handleReleasePayout = async (paymentId: string) => {
+    if (!session?.access_token) return;
+    try {
+      await apiClient.post(
+        `/admin/payments/${paymentId}/release-payout`,
+        {},
+        session.access_token,
+      );
+      setFeedbackModal({
+        isOpen: true,
+        type: "success",
+        title: "Wypłata wysłana",
+        message: "Pieniądze poszły na konto Stripe sprzedającego.",
+      });
+      fetchData();
+    } catch (err: any) {
+      setFeedbackModal({
+        isOpen: true,
+        type: "error",
+        title: "Wypłata nie poszła",
+        message: err?.message || "Nie udało się zwolnić wypłaty.",
+      });
+    }
+  };
+
   const handlePaymentStatusChange = async (paymentId: string, status: string) => {
     if (!session?.access_token) return;
     try {
@@ -1200,6 +1225,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose }) => {
                         payments={adminPayments} 
                         loading={loading} 
                         onStatusChange={handlePaymentStatusChange} 
+                        onReleasePayout={handleReleasePayout}
                       />
                     </div>
                   )}

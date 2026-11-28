@@ -139,14 +139,16 @@ const VolumetricBackground = () => {
     const uTime = gl.getUniformLocation(program, "uTime");
 
     const resize = () => {
-      // Half-resolution rendering with bilinear filtering provides a smooth,
-      // cloud-like volumetric gradient while reducing fill-rate workload by ~75%
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5) * 0.5;
-      const w = Math.max(320, Math.floor(window.innerWidth * dpr));
-      const h = Math.max(240, Math.floor(window.innerHeight * dpr));
-      canvas.width = w;
-      canvas.height = h;
-      gl.viewport(0, 0, w, h);
+      // Soft atmospheric volumetric fog upscales cleanly with bilinear filtering;
+      // 0.4x CSS resolution keeps fill-rate low even on 4K / Retina displays.
+      const scale = 0.4;
+      const w = Math.max(320, Math.floor(window.innerWidth * scale));
+      const h = Math.max(180, Math.floor(window.innerHeight * scale));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
+      }
     };
     resize();
     window.addEventListener("resize", resize, { passive: true });
@@ -166,19 +168,28 @@ const VolumetricBackground = () => {
     document.addEventListener("visibilitychange", onVisibility);
 
     const startTime = performance.now();
+    let lastDrawTime = 0;
 
     // Jeden wspólny zegar klatek z Lenis + GSAP (gsap.ticker) – tło, scroll
     // i animacje renderują się w tej samej klatce, bez rozjazdów.
     const render = () => {
       if (!activeRef.current) return;
 
-      // Smooth mouse interpolation
+      const now = performance.now();
       const m = mouseRef.current;
       const t = targetMouseRef.current;
+      const mouseSettled =
+        Math.abs(t.x - m.x) < 0.0005 && Math.abs(t.y - m.y) < 0.0005;
+
+      // Gdy kursor stoi, spokojna mgła nie wymaga 120 FPS – ~30 FPS oszczędza GPU dla scrolla.
+      if (mouseSettled && now - lastDrawTime < 33) return;
+      lastDrawTime = now;
+
+      // Smooth mouse interpolation
       m.x += (t.x - m.x) * 0.08;
       m.y += (t.y - m.y) * 0.08;
 
-      const time = (performance.now() - startTime) * 0.001;
+      const time = (now - startTime) * 0.001;
 
       gl.uniform2f(uResolution, canvas.width, canvas.height);
       gl.uniform2f(uMouse, m.x, m.y);

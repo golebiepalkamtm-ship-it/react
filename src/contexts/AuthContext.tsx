@@ -53,16 +53,37 @@ export interface Profile {
   street?: string;
   postal_code?: string;
   country?: string;
-  payoutMethod?: "IBAN" | "BLIK" | string;
-  payoutIban?: string;
-  payoutPhone?: string;
   stripeCustomerId?: string;
+  stripeConnectId?: string;
   role: UserRole;
   trustScore?: number;
   last_sign_in_at?: string;
   created_at: string;
   updated_at: string;
 }
+
+const normalizeProfileRow = (raw: Record<string, any>): Profile => {
+  const trustRaw = raw.trustScore ?? raw.trust_score;
+  const parsedTrust =
+    typeof trustRaw === "number"
+      ? trustRaw
+      : trustRaw !== undefined && trustRaw !== null && trustRaw !== ""
+        ? Number(trustRaw)
+        : 0;
+
+  return {
+    ...raw,
+    id: String(raw.id),
+    username: String(raw.username ?? ""),
+    role: (raw.role as UserRole) ?? "USER_REGISTERED",
+    avatar_url: raw.avatar_url ?? raw.avatarUrl ?? undefined,
+    stripeCustomerId: raw.stripeCustomerId ?? raw.stripe_customer_id ?? undefined,
+    stripeConnectId: raw.stripeConnectId ?? raw.stripe_connect_id ?? undefined,
+    trustScore: Number.isFinite(parsedTrust) ? parsedTrust : 0,
+    created_at: String(raw.created_at ?? raw.createdAt ?? new Date().toISOString()),
+    updated_at: String(raw.updated_at ?? raw.updatedAt ?? new Date().toISOString()),
+  };
+};
 
 interface AuthContextType {
   user: User | null;
@@ -86,6 +107,7 @@ interface AuthContextType {
   ) => Promise<{ user: User | null; error: any }>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => Promise<void>;
+  refreshSession: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<{ error: any }>;
   updatePassword: (password: string) => Promise<{ error: any }>;
   sendEmailVerification: (email: string) => Promise<{ error: any }>;
@@ -292,10 +314,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           const ensured = await ensureProfile(authUser, null);
           setProfile(ensured);
         } else {
-          const ensured = await ensureProfile(
-            authUser,
-            (data as Profile | null) ?? null,
-          );
+          const normalized = data ? normalizeProfileRow(data as Record<string, any>) : null;
+          const ensured = await ensureProfile(authUser, normalized);
           setProfile(ensured);
         }
       } catch (error) {
@@ -689,6 +709,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     signInWithFacebook,
     signOut,
     updateProfile,
+    refreshSession,
     requestPasswordReset,
     updatePassword,
     sendEmailVerification,

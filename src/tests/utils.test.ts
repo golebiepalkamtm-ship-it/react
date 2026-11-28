@@ -134,7 +134,7 @@ describe('Utility Functions', () => {
     };
 
     const generateUsername = (email: string) => {
-      return email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '_');
+      return (email.split('@')[0] ?? '').replace(/[^a-zA-Z0-9]/g, '_');
     };
 
     it('should truncate long strings', () => {

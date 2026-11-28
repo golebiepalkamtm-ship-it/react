@@ -3,6 +3,8 @@ export interface Bidder {
   username: string;
   firstName?: string;
   lastName?: string;
+  email?: string;
+  phoneNumber?: string;
 }
 
 export interface Bid {
@@ -74,13 +76,34 @@ export interface Auction {
   snipeExtensionMinutes?: number;
   minBidIncrement?: number;
   isExtended?: boolean;
-  status: "active" | "ended" | "cancelled" | "upcoming" | "ACTIVE" | "ENDED" | "CANCELLED" | "UPCOMING" | AuctionStatus;
+  status:
+    | "active"
+    | "ended"
+    | "ended_waiting_payment"
+    | "completed"
+    | "waiting_for_fee"
+    | "draft"
+    | "cancelled"
+    | "upcoming"
+    | "ACTIVE"
+    | "ENDED"
+    | "ENDED_WAITING_PAYMENT"
+    | "COMPLETED"
+    | "WAITING_FOR_FEE"
+    | "DRAFT"
+    | "CANCELLED"
+    | "UPCOMING"
+    | AuctionStatus;
   reserveMet: boolean;
   category: string;
   pigeon?: Pigeon;
   sex: "MALE" | "FEMALE";
   location: string;
   seller?: Seller;
+  winnerId?: string | null;
+  isWinner?: boolean;
+  canViewContact?: boolean;
+  winner?: Seller | null;
   images: string[];
   videos: string[];
   documents: string[];

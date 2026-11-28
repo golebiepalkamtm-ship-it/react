@@ -9,15 +9,15 @@ export interface ModalConfig {
   state: ModalState;
   context: ModalContext;
   title: string;
-  isClosable?: boolean;
-  preventClose?: boolean; // Prevents close during loading
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
-  children?: React.ReactNode;
-  onClose?: () => void;
-  onSuccess?: (data?: any) => void;
-  loadingMessage?: string;
-  successMessage?: string;
-  progressPercent?: number; // 0-100 for loading state
+  isClosable?: boolean | undefined;
+  preventClose?: boolean | undefined; // Prevents close during loading
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full' | undefined;
+  children?: React.ReactNode | undefined;
+  onClose?: (() => void) | undefined;
+  onSuccess?: ((data?: any) => void) | undefined;
+  loadingMessage?: string | undefined;
+  successMessage?: string | undefined;
+  progressPercent?: number | undefined; // 0-100 for loading state
 }
 
 interface ModalStore {

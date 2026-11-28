@@ -48,11 +48,8 @@ import { Auction, translateAuctionStatus } from "@/types/auction";
 import { formatDistanceToNow } from "date-fns";
 import { pl } from "date-fns/locale";
 import { UserPaymentsSection } from "@/components/user/UserPaymentsSection";
-import {
-  formatIban,
-  normalizeIban,
-  validatePolishIbanChecksum,
-} from "@/utils/payoutValidation";
+import { StripeConnectCard } from "@/components/user/StripeConnectCard";
+import { useConnectStatus } from "@/hooks/useConnectStatus";
 
 type PanelTab = "overview" | "profile" | "security" | "auctions" | "payments";
 
@@ -121,18 +118,8 @@ const UserPanel: React.FC<UserPanelProps> = ({ onClose, defaultTab = "overview" 
   const [city, setCity] = useState(profile?.city ?? "");
   const [country, setCountry] = useState(profile?.country ?? "");
   const [phone, setPhone] = useState(profile?.phone ?? "");
-  const [payoutMethod, setPayoutMethod] = useState<"IBAN" | "BLIK">(
-    profile?.payoutMethod === "BLIK" ? "BLIK" : "IBAN",
-  );
-  const [payoutIban, setPayoutIban] = useState(
-    profile?.payoutIban ? formatIban(profile.payoutIban) : "",
-  );
-  const [payoutPhone, setPayoutPhone] = useState(profile?.payoutPhone ?? "");
-
-  const ibanValidation = useMemo(() => {
-    if (payoutMethod !== "IBAN" || !payoutIban) return null;
-    return validatePolishIbanChecksum(payoutIban);
-  }, [payoutMethod, payoutIban]);
+  // Wypłaty idą automatycznie na konto Stripe sprzedającego
+  const { status: connectStatus } = useConnectStatus();
   const [showSmsAuth, setShowSmsAuth] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -192,18 +179,14 @@ const UserPanel: React.FC<UserPanelProps> = ({ onClose, defaultTab = "overview" 
     const isProfileComplete = Boolean(
       profile?.phone && profile?.first_name && profile?.last_name,
     );
-    const isPayoutSet = Boolean(
-      (profile?.payoutMethod === "IBAN" && profile?.payoutIban) ||
-        (profile?.payoutMethod === "BLIK" &&
-          (profile?.payoutPhone || profile?.phone)),
-    );
+    const isPayoutSet = Boolean(connectStatus?.ready);
     return [
       { id: 1, label: "Potwierdź e-mail", done: isEmailVerified, tab: "overview" as PanelTab },
       { id: 2, label: "Podaj dane i telefon", done: isProfileComplete, tab: "profile" as PanelTab },
-      { id: 3, label: "Metoda wypłat", done: isPayoutSet, tab: "payments" as PanelTab },
+      { id: 3, label: "Konto Stripe do wypłat", done: isPayoutSet, tab: "payments" as PanelTab },
       { id: 4, label: "Podepnij kartę Stripe", done: Boolean(profile?.stripeCustomerId), tab: "payments" as PanelTab },
     ];
-  }, [profile, isEmailVerified]);
+  }, [profile, isEmailVerified, connectStatus?.ready]);
 
   const nextStep = setupSteps.find((step) => !step.done) ?? null;
   const progressPercent = Math.round(
@@ -263,22 +246,6 @@ const UserPanel: React.FC<UserPanelProps> = ({ onClose, defaultTab = "overview" 
         country: country.trim(),
         phone: phone.trim(),
       };
-    } else if (activeTab === "payments") {
-      if (payoutMethod === "IBAN" && payoutIban.trim()) {
-        const validation = validatePolishIbanChecksum(payoutIban);
-        if (!validation.isValid) {
-          setFeedbackType("error");
-          setFeedbackTitle("Nieprawidłowy numer konta");
-          setFeedbackMessage(validation.message);
-          setFeedbackOpen(true);
-          return;
-        }
-      }
-      payload = {
-        payoutMethod,
-        payoutIban: payoutMethod === "IBAN" ? normalizeIban(payoutIban) : "",
-        payoutPhone: payoutMethod === "BLIK" ? payoutPhone.trim() : phone.trim(),
-      };
     } else {
       // Fallback just in case
       payload = {
@@ -291,9 +258,6 @@ const UserPanel: React.FC<UserPanelProps> = ({ onClose, defaultTab = "overview" 
         city: city.trim(),
         country: country.trim(),
         phone: phone.trim(),
-        payoutMethod,
-        payoutIban: payoutMethod === "IBAN" ? normalizeIban(payoutIban) : "",
-        payoutPhone: payoutMethod === "BLIK" ? payoutPhone.trim() : phone.trim(),
       };
     }
 
@@ -388,9 +352,6 @@ const UserPanel: React.FC<UserPanelProps> = ({ onClose, defaultTab = "overview" 
     setLastName(profile.last_name ?? "");
     setStreet(profile.street ?? "");
     setPostalCode(profile.postal_code ?? "");
-    setPayoutMethod(profile.payoutMethod === "BLIK" ? "BLIK" : "IBAN");
-    setPayoutIban(profile.payoutIban ? formatIban(profile.payoutIban) : "");
-    setPayoutPhone(profile.payoutPhone ?? profile.phone ?? "");
     setCity(profile.city ?? "");
     setCountry(profile.country ?? "");
     setPhone(profile.phone ?? "");
@@ -1564,110 +1525,8 @@ const UserPanel: React.FC<UserPanelProps> = ({ onClose, defaultTab = "overview" 
                         </div>
                       </div>
 
-                      {/* Payout Method */}
-                      <div className="rounded-2xl border border-[#A68E4E]/30 bg-black/40 p-6 space-y-4 flex flex-col justify-between" data-tutorial="up-payments-info">
-                        <div>
-                          <h3 className="font-display text-xl font-semibold text-white mb-2">
-                            Wypłata za sprzedane ptaki
-                          </h3>
-                          <p className="text-sm text-white/70 mb-4">
-                            Bez tych danych nie wystawisz aukcji. Kupujący płaci tylko przez portal.
-                          </p>
-                          <div className="flex flex-wrap gap-3 mb-4">
-                            <button
-                              type="button"
-                              onClick={() => setPayoutMethod("IBAN")}
-                              className={`px-4 py-2 rounded-xl text-sm font-bold ${
-                                payoutMethod === "IBAN"
-                                  ? "bg-[#A68E4E] text-black"
-                                  : "bg-white/10 text-white"
-                              }`}
-                            >
-                              Przelew na konto (IBAN)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPayoutMethod("BLIK")}
-                              className={`px-4 py-2 rounded-xl text-sm font-bold ${
-                                payoutMethod === "BLIK"
-                                  ? "bg-[#A68E4E] text-black"
-                                  : "bg-white/10 text-white"
-                              }`}
-                            >
-                              BLIK / telefon
-                            </button>
-                          </div>
-                          {payoutMethod === "IBAN" ? (
-                            <div>
-                              <label className="text-sm font-medium text-white/90 mb-2 block">
-                                Numer konta bankowego (IBAN do wypłat)
-                              </label>
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={payoutIban}
-                                  onChange={(e) =>
-                                    setPayoutIban(formatIban(e.target.value))
-                                  }
-                                  placeholder="PL61 1090 1014 0000 0712 1981 2874"
-                                  className={`w-full px-4 py-3 bg-black/40 border rounded-xl text-white font-mono tracking-wider placeholder-white/35 focus:outline-none transition-colors ${
-                                    ibanValidation?.isValid
-                                      ? "border-emerald-500/70 focus:border-emerald-500"
-                                      : payoutIban.trim()
-                                      ? "border-amber-500/70 focus:border-amber-500"
-                                      : "border-[#A68E4E]/20 focus:border-[#A68E4E]"
-                                  }`}
-                                />
-                                {ibanValidation?.isValid && (
-                                  <CheckCircle className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-emerald-400" />
-                                )}
-                              </div>
-                              {payoutIban.trim() && (
-                                <p
-                                  className={`text-xs mt-1.5 flex items-center gap-1.5 ${
-                                    ibanValidation?.isValid
-                                      ? "text-emerald-400 font-medium"
-                                      : "text-amber-400/90"
-                                  }`}
-                                >
-                                  {ibanValidation?.isValid ? (
-                                    <span>Poprawny polski numer konta (26 cyfr)</span>
-                                  ) : (
-                                    <>
-                                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                                      <span>{ibanValidation?.message}</span>
-                                    </>
-                                  )}
-                                </p>
-                              )}
-                            </div>
-                          ) : (
-                            <div>
-                              <label className="text-sm font-medium text-white/90 mb-2 block">
-                                Telefon do wypłat BLIK
-                              </label>
-                              <input
-                                type="tel"
-                                value={payoutPhone}
-                                onChange={(e) => setPayoutPhone(e.target.value)}
-                                placeholder="+48 600 000 000"
-                                className={`${inputClass} font-mono`}
-                              />
-                            </div>
-                          )}
-                        </div>
-                        
-                        <div data-tutorial="up-payments-save">
-                          <Button
-                            disabled={profileSaving}
-                            onClick={onSaveProfile}
-                            className="bg-[#A68E4E] text-zinc-950 hover:bg-[#b89e5c] font-bold transition-colors w-fit mt-4"
-                          >
-                            <Save className="w-4 h-4 mr-2" />
-                            {profileSaving ? "Zapisywanie..." : "Zapisz ustawienia wypłat"}
-                          </Button>
-                        </div>
-                      </div>
+                      {/* Wypłaty: konto Stripe sprzedającego */}
+                      <StripeConnectCard />
                     </div>
                     
                     <UserPaymentsSection />

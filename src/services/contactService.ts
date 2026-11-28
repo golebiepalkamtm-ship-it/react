@@ -18,19 +18,21 @@ export const contactService = {
   async submitContactForm(data: ContactFormData): Promise<ContactResponse> {
     // Zapisz wiadomość do Supabase (jeśli tabela istnieje)
     try {
-      const { error } = await supabase
-        .from('contact_messages')
-        .insert({
-          full_name: data.fullName,
-          email: data.email,
-          subject: data.subject,
-          message: data.message,
-          created_at: new Date().toISOString(),
-        });
-      
-      if (error) {
-        console.warn('Could not save to database:', error.message);
-        // Kontynuuj nawet jeśli baza nie działa
+      if (supabase) {
+        const { error } = await supabase
+          .from('contact_messages')
+          .insert({
+            full_name: data.fullName,
+            email: data.email,
+            subject: data.subject,
+            message: data.message,
+            created_at: new Date().toISOString(),
+          });
+        
+        if (error) {
+          console.warn('Could not save to database:', error.message);
+          // Kontynuuj nawet jeśli baza nie działa
+        }
       }
     } catch (e) {
       console.warn('Database save failed:', e);

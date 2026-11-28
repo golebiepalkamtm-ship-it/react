@@ -7,10 +7,10 @@ export interface FeedbackModalProps {
   isOpen: boolean;
   tone: FeedbackTone;
   title: string;
-  message?: string;
-  showProgress?: boolean;
-  progress?: number;
-  actions?: Array<{ label: string; onClick: () => void; variant?: 'primary' | 'ghost' }>;
+  message?: string | undefined;
+  showProgress?: boolean | undefined;
+  progress?: number | undefined;
+  actions?: Array<{ label: string; onClick: () => void; variant?: 'primary' | 'ghost' }> | undefined;
   onClose: () => void;
 }
 

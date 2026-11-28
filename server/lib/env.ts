@@ -3,7 +3,7 @@ import { z } from 'zod';
 const envSchema = z.object({
   // Środowisko
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.string().regex(/^\d+$/, 'PORT must be a number').transform(Number).pipe(z.number().min(1).max(65535)).default('8001'),
+  PORT: z.string().regex(/^\d+$/, 'PORT must be a number').transform(Number).pipe(z.number().min(1).max(65535)).default(8001),
   CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL').default('http://localhost:5173'),
   
   // Prisma
@@ -43,13 +43,13 @@ const envSchema = z.object({
   
   // Security
   ALLOWED_ORIGINS: z.string().optional(),
-  CORS_MAX_AGE: z.string().regex(/^\d+$/, 'CORS_MAX_AGE must be a number').transform(Number).pipe(z.number().min(0)).default('86400'),
-  RATE_LIMIT_WINDOW_MS: z.string().regex(/^\d+$/, 'RATE_LIMIT_WINDOW_MS must be a number').transform(Number).pipe(z.number().min(1000)).default('900000'),
-  RATE_LIMIT_MAX_REQUESTS: z.string().regex(/^\d+$/, 'RATE_LIMIT_MAX_REQUESTS must be a number').transform(Number).pipe(z.number().min(1)).default('100'),
+  CORS_MAX_AGE: z.string().regex(/^\d+$/, 'CORS_MAX_AGE must be a number').transform(Number).pipe(z.number().min(0)).default(86400),
+  RATE_LIMIT_WINDOW_MS: z.string().regex(/^\d+$/, 'RATE_LIMIT_WINDOW_MS must be a number').transform(Number).pipe(z.number().min(1000)).default(900000),
+  RATE_LIMIT_MAX_REQUESTS: z.string().regex(/^\d+$/, 'RATE_LIMIT_MAX_REQUESTS must be a number').transform(Number).pipe(z.number().min(1)).default(100),
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET is required and must be strong'),
   
   // File Upload
-  MAX_FILE_SIZE: z.string().regex(/^\d+$/, 'MAX_FILE_SIZE must be a number').transform(Number).pipe(z.number().min(1024)).default('10485760'), // 10MB
+  MAX_FILE_SIZE: z.string().regex(/^\d+$/, 'MAX_FILE_SIZE must be a number').transform(Number).pipe(z.number().min(1024)).default(10485760), // 10MB
   ALLOWED_MIME_TYPES: z.string().default('image/jpeg,image/png,image/gif,image/webp,image/bmp,image/tiff,image/vnd.adobe.photoshop,application/pdf,video/mp4,video/webm'),
   
   // Redis (dla rate limiting)
@@ -67,7 +67,7 @@ const envSchema = z.object({
 export const loadConfig = () => {
   const envResult = envSchema.safeParse(process.env);
   if (!envResult.success) {
-    const errorMessages = envResult.error.errors.map(err => `${err.path.join('.')}: ${err.message}`).join(', ');
+    const errorMessages = envResult.error.issues.map(err => `${err.path.join('.')}: ${err.message}`).join(', ');
     console.error('❌ Environment validation failed:', errorMessages);
     throw new Error(`Environment validation failed: ${errorMessages}`);
   }

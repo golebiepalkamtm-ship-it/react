@@ -34,7 +34,7 @@ export const PremiumButton = React.forwardRef<HTMLButtonElement, PremiumButtonPr
     const springX = useSpring(x, springConfig);
     const springY = useSpring(y, springConfig);
 
-    const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
       if (!magnetic || !buttonRef.current) return;
       const rect = buttonRef.current.getBoundingClientRect();
       // Obliczamy środek przycisku

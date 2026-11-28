@@ -134,7 +134,7 @@ export const TUTORIAL_TRACKS: Record<TutorialTrack, TutorialStep[]> = {
       targetSelector: "[data-tutorial='user-pill']",
       title: "Podepnij kartę płatniczą",
       description:
-        "Dodaj kartę przez Stripe, żeby móc składać oferty na aukcjach. Jako sprzedawca — ustaw też metodę wypłat (IBAN lub BLIK).",
+        "Dodaj kartę przez Stripe, żeby móc składać oferty na aukcjach. Jako sprzedawca — podłącz też konto Stripe do wypłat.",
       tip: "Dane karty są bezpiecznie przechowywane przez Stripe — nie mamy do nich dostępu.",
       icon: "💳",
       placement: "bottom",
@@ -253,17 +253,9 @@ export const TUTORIAL_TRACKS: Record<TutorialTrack, TutorialStep[]> = {
       targetSelector: "[data-tutorial='up-payments-info']",
       fallbackPosition: "center",
       title: "Konto do wypłat",
-      description: "Kupujący płacą za Twoje gołębie bezpośrednio przez system. Zgromadzone środki musimy na coś przelać. Podaj tu polski IBAN (numer konta) lub telefon do BLIK.",
+      description: "Kupujący płacą za Twoje gołębie przez portal. Podłącz raz konto Stripe (weryfikacja i rachunek bankowy) – potem pieniądze ze sprzedaży, pomniejszone o prowizję, przychodzą automatycznie po potwierdzeniu odbioru albo po 14 dniach.",
       icon: "💰",
       placement: "bottom",
-    },
-    {
-      id: "up-payments-save",
-      targetSelector: "[data-tutorial='up-payments-save']",
-      title: "Zapisz ustawienia płatności",
-      description: "Nie zapomnij kliknąć przycisku Zapisz, by system zapamiętał Twój numer konta do wypłat gotówki za wygrane aukcje.",
-      icon: "💾",
-      placement: "top",
     }
   ],
   "userpanel-security": [

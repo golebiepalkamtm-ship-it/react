@@ -192,7 +192,7 @@ export const setupWebSocketEvents = (io: Server) => {
           if (!validationResult.success) {
             return socket.emit("bid-error", {
               message: "Invalid bid data",
-              details: validationResult.error.errors.map((e) => e.message),
+              details: validationResult.error.issues.map((e) => e.message),
             });
           }
 

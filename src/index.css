@@ -528,6 +528,9 @@ html.lenis body {
    dla position: fixed, przez co sticky header przestawał być przypięty. */
 .smooth-scroll-wrapper {
   overflow-x: hidden;
+  /* clip przycina tak samo, ale nie robi z wrappera kontenera przewijania –
+     dzięki temu w środku działa position: sticky (scena Hero). */
+  overflow-x: clip;
 }
 
 /* Home sections – GSAP ustawia stan startowy przez gsap.set(), nie CSS */

@@ -15,7 +15,7 @@
 
 const SEGMENTS = 24;
 const PERSPECTIVE = 1400; // px – odległość „kamery” dla przechyłu 3D
-const MAX_DPR = 2;
+const MAX_DPR = 1.5;
 
 const VERTEX_SHADER = `
 attribute vec2 aUv;
@@ -244,6 +244,7 @@ export class DistortionRenderer {
   private velocity = 0;
   private startTime = performance.now();
   private lost = false;
+  private lastDrawKey = "";
 
   /** Rzuca wyjątek, gdy WebGL jest niedostępny – wywołujący wraca wtedy do CSS. */
   constructor(canvas: HTMLCanvasElement, options: DistortionOptions = {}) {
@@ -430,18 +431,47 @@ export class DistortionRenderer {
     const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
+    const sizeChanged = canvas.width !== targetW || canvas.height !== targetH;
+    if (sizeChanged) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clear(gl.COLOR_BUFFER_BIT);
 
     // Wygładzenia niezależne od liczby klatek.
     const ease = (base: number) => 1 - Math.pow(1 - base, deltaRatio);
     this.velocity = lerp(this.velocity, velocity, ease(0.12));
 
+    const isSettled =
+      !sizeChanged &&
+      Math.abs(this.velocity) < 0.001 &&
+      Math.abs(velocity) < 0.001 &&
+      this.planes.every(
+        (p) =>
+          p.ready &&
+          p.hover < 0.001 &&
+          p.hoverTarget === 0 &&
+          p.mix >= 1 &&
+          Math.abs(p.tilt[0]) < 0.0005 &&
+          Math.abs(p.tilt[1]) < 0.0005,
+      );
+
     const canvasRect = canvas.getBoundingClientRect();
+    const firstPlane = this.planes[0];
+    const firstRect = firstPlane ? firstPlane.el.getBoundingClientRect() : null;
+    const drawKey = isSettled
+      ? `${targetW}x${targetH}:${canvasRect.top.toFixed(1)}:${firstRect?.top.toFixed(1) ?? ""}:${firstPlane?.src ?? ""}`
+      : "";
+
+    if (isSettled && drawKey === this.lastDrawKey) {
+      return;
+    }
+    this.lastDrawKey = drawKey;
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
     const time = (performance.now() - this.startTime) / 1000;
 
     gl.uniform2f(this.uniforms.uViewport, width, height);

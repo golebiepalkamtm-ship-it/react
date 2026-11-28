@@ -22,8 +22,24 @@ import { validate } from "../middleware/validation.js";
 import { z } from "zod";
 import { prisma, supabase } from "../lib/db.js";
 import { smsService } from "../services/SmsService.js";
+import { getPlatformSettings } from "../lib/platformSettings.js";
 
 const router: Router = express.Router();
+
+// Public platform status/rules relevant to auth UI
+router.get("/settings", async (_req, res: Response) => {
+  try {
+    const settings = await getPlatformSettings();
+    res.json({
+      registration: settings.registration,
+      maintenance: settings.maintenance,
+      minBid: settings.minBid,
+      commission: settings.commission,
+    });
+  } catch {
+    res.json({ registration: true, maintenance: false, minBid: 50, commission: 10 });
+  }
+});
 
 // Stub login endpoint (rate-limited) — frontend uses Supabase, so we return 501 but keep limiter
 router.post(
@@ -73,6 +89,21 @@ router.post(
 
       if (!prisma) {
         return res.status(500).json({ error: "Baza danych niedostępna." });
+      }
+
+      const existing = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+
+      if (!existing) {
+        const settings = await getPlatformSettings();
+        if (!settings.registration) {
+          return res.status(403).json({
+            error: "Rejestracja nowych użytkowników jest obecnie wstrzymana.",
+            code: "REGISTRATION_DISABLED",
+          });
+        }
       }
 
       // Upsert — tworzy profil jeśli nie istnieje, aktualizuje email jeśli się zmienił

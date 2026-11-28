@@ -39,6 +39,12 @@ export const baseAuctionInclude = {
       phone: true,
       avatarUrl: true,
       role: true,
+      trustScore: true,
+      _count: {
+        select: {
+          auctions: { where: { status: "COMPLETED" } },
+        },
+      },
     },
   } as any,
   _count: {
@@ -93,6 +99,19 @@ export const listAuctionInclude = {
 
 export const detailAuctionInclude = {
   ...baseAuctionInclude,
+  winner: {
+    select: {
+      id: true,
+      username: true,
+      first_name: true,
+      last_name: true,
+      email: true,
+      phone: true,
+      avatarUrl: true,
+      role: true,
+      trustScore: true,
+    },
+  } as any,
   images: {
     select: {
       url: true,
@@ -220,6 +239,15 @@ export function serializePublicUser(
   const username = (user.username as string | undefined)?.trim();
   const displayName = username && username.length > 0 ? username : "";
 
+  const rawTrust = user.trustScore ?? user.trust_score;
+  const parsedRating = rawTrust != null ? Number(rawTrust) : 0;
+  const completedSales =
+    typeof (user._count as any)?.auctions === "number"
+      ? (user._count as any).auctions
+      : typeof user.salesCount === "number"
+        ? user.salesCount
+        : 0;
+
   return {
     id: String(user.id),
     username: displayName,
@@ -243,8 +271,8 @@ export function serializePublicUser(
       (user.avatarUrl as string | undefined) ??
       (user.avatar_url as string | undefined) ??
       null,
-    rating: 5.0,
-    salesCount: 0,
+    rating: Number.isFinite(parsedRating) && parsedRating > 0 ? Number(parsedRating.toFixed(1)) : 0,
+    salesCount: completedSales,
   };
 }
 
@@ -270,6 +298,8 @@ export function serializeAuction<T extends AuctionEntity | AuctionListEntity>(
   const canViewCounterparty = canViewCounterpartyContact(auction, userId);
   const showSellerContact = isOwner || canViewCounterparty;
   const showBidderContact = canViewCounterparty;
+  const isWinner = Boolean(userId && auction.winnerId === userId);
+  const winnerAny = (auction as any).winner as Record<string, unknown> | null | undefined;
 
   return {
     id: auction.id,
@@ -286,6 +316,10 @@ export function serializeAuction<T extends AuctionEntity | AuctionListEntity>(
     status: toLowerEnum(auction.status) as
       | "active"
       | "ended"
+      | "ended_waiting_payment"
+      | "completed"
+      | "waiting_for_fee"
+      | "draft"
       | "cancelled"
       | undefined,
     reserveMet: !!auction.reserveMet,
@@ -299,6 +333,12 @@ export function serializeAuction<T extends AuctionEntity | AuctionListEntity>(
     location: auction.location ?? "",
     views: (auction as any).views || 0,
     seller: serializePublicUser(sellerAny, showSellerContact),
+    winnerId: isOwner || isWinner ? (auction.winnerId ?? null) : undefined,
+    isWinner,
+    winner:
+      showBidderContact && winnerAny
+        ? serializePublicUser(winnerAny, true)
+        : undefined,
     images: Array.isArray((auction as any).images)
       ? (auction as any).images.map((i: any) => i.url)
       : [],

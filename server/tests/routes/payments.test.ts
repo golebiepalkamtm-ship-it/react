@@ -51,12 +51,12 @@ describe('Payments API Logic', () => {
   });
 
   describe('POST /payments/stripe/listing-fee', () => {
-    it('should create listing fee payment (10 PLN)', async () => {
+    it('should create listing fee payment (20 PLN)', async () => {
       const mockPayment = {
         id: 'payment-1',
         auctionId: 'auction-1',
         userId: 'seller-1',
-        amount: 10,
+        amount: 20,
         type: 'LISTING_FEE',
         status: 'INITIATED',
       };
@@ -66,32 +66,33 @@ describe('Payments API Logic', () => {
         data: {
           auctionId: 'auction-1',
           userId: 'seller-1',
-          amount: 10,
+          amount: 20,
           type: 'LISTING_FEE',
           status: 'INITIATED',
         },
       });
 
-      expect(result.amount).toBe(10);
+      expect(result.amount).toBe(20);
       expect(result.type).toBe('LISTING_FEE');
     });
   });
 
-  describe('POST /payments/stripe/commission', () => {
-    it('should calculate 10% commission', async () => {
-      const auctionPrice = 1000;
-      const commission = auctionPrice * 0.1;
+  describe('Auction payout settlement', () => {
+    it('should calculate 10% platform fee and 90% seller share', async () => {
+      const { splitSaleAmount } = await import('../../utils/auctionRules.js');
+      const split = splitSaleAmount(1000, 0.1);
 
-      expect(commission).toBe(100);
+      expect(split.commission).toBe(100);
+      expect(split.sellerPayout).toBe(900);
     });
 
-    it('should create commission payment', async () => {
+    it('should create auction payout payment', async () => {
       const mockPayment = {
         id: 'payment-1',
         auctionId: 'auction-1',
         userId: 'winner-1',
-        amount: 100,
-        type: 'COMMISSION',
+        amount: 1000,
+        type: 'AUCTION_PAYOUT',
         status: 'INITIATED',
       };
       (prisma!.payment.create as any).mockResolvedValue(mockPayment);
@@ -100,13 +101,14 @@ describe('Payments API Logic', () => {
         data: {
           auctionId: 'auction-1',
           userId: 'winner-1',
-          amount: 100,
-          type: 'COMMISSION',
+          amount: 1000,
+          type: 'AUCTION_PAYOUT',
           status: 'INITIATED',
         },
       });
 
-      expect(result.type).toBe('COMMISSION');
+      expect(result.type).toBe('AUCTION_PAYOUT');
+      expect(result.amount).toBe(1000);
     });
   });
 

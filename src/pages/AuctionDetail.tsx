@@ -3,8 +3,9 @@ import {
   useNavigate,
   Link,
   useSearchParams,
+  useLocation,
 } from "react-router-dom";
-import { useEffect, useState, useMemo, useCallback, memo, lazy, Suspense } from "react";
+import { useEffect, useState, useMemo, useCallback, memo, lazy, Suspense, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -29,6 +30,10 @@ import {
   Target,
   Trophy,
   Crown,
+  CreditCard,
+  Mail,
+  Phone,
+  User,
 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -96,6 +101,7 @@ AuctionImage.displayName = "AuctionImage";
 const AuctionDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { session, user, profile } = useAuth();
   const {
@@ -107,9 +113,13 @@ const AuctionDetail: React.FC = () => {
     isConnected,
   } = useAuction({ auctionId: id || "" });
   const isEnded = useMemo(() => {
+    const statusUpper = String(auction?.status || "").toUpperCase();
+    if (["ENDED", "ENDED_WAITING_PAYMENT", "COMPLETED", "CANCELLED"].includes(statusUpper)) {
+      return true;
+    }
     if (!auction?.endTime) return false;
     return new Date(auction.endTime).getTime() <= Date.now();
-  }, [auction?.endTime]);
+  }, [auction?.endTime, auction?.status]);
 
   // Re-check isEnded once when the auction is about to end
   const [, forceUpdate] = useState(0);
@@ -325,6 +335,24 @@ const AuctionDetail: React.FC = () => {
     return Array.from(new Set(imgs));
   }, [displayAuction, isDocImage]);
 
+  const openedPedigreeFromRoute = useRef(false);
+  useEffect(() => {
+    const wantsPedigree =
+      location.hash === "#pedigree" || location.pathname.endsWith("/pedigree");
+    if (!wantsPedigree) {
+      openedPedigreeFromRoute.current = false;
+      return;
+    }
+    if (
+      !openedPedigreeFromRoute.current &&
+      dAuction &&
+      (pedigreeUrl || pedigreeImages.length > 0)
+    ) {
+      openedPedigreeFromRoute.current = true;
+      setIsPedigreeOpen(true);
+    }
+  }, [location.hash, location.pathname, dAuction, pedigreeUrl, pedigreeImages.length]);
+
   const roleActions = useMemo(
     () => ({
       USER_REGISTERED: () => {
@@ -465,10 +493,10 @@ const AuctionDetail: React.FC = () => {
     }
   };
 
-  const handleBuyNow = useCallback(async () => {
+  const startStripeCheckout = useCallback(async () => {
     if (isOwner) return;
     if (!checkAccess()) return;
-    if (!token || !dAuction || !dAuction.buyNowPrice) return;
+    if (!token || !dAuction) return;
     setIsCheckoutLoading(true);
     try {
       const clientUrl = window.location.origin;
@@ -517,6 +545,11 @@ const AuctionDetail: React.FC = () => {
       setIsCheckoutLoading(false);
     }
   }, [checkAccess, token, dAuction, id, isOwner]);
+
+  const handleBuyNow = useCallback(async () => {
+    if (!dAuction?.buyNowPrice) return;
+    await startStripeCheckout();
+  }, [dAuction?.buyNowPrice, startStripeCheckout]);
 
   const toggleWatch = useCallback(async () => {
     if (!token || !id) return;
@@ -913,11 +946,21 @@ const AuctionDetail: React.FC = () => {
                     </div>
                     <div className="text-right">
                       <div className="flex items-center justify-end gap-1 text-[#A68E4E]">
-                        {"★".repeat(5)}
-                        <span className="text-xs font-bold text-white ml-1">5.0</span>
+                        {dAuction.seller.rating > 0 ? (
+                          <>
+                            <span>★</span>
+                            <span className="text-xs font-bold text-white ml-0.5">
+                              {dAuction.seller.rating.toFixed(1)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-bold text-white/60">Brak ocen</span>
+                        )}
                       </div>
                       <p className="text-[10px] text-white/50 uppercase tracking-widest font-black mt-1">
-                        100% Pozytywne
+                        {dAuction.seller.salesCount > 0
+                          ? `${dAuction.seller.salesCount} ukończ. sprzedaży`
+                          : "Nowy sprzedawca"}
                       </p>
                     </div>
                   </div>
@@ -1094,12 +1137,77 @@ const AuctionDetail: React.FC = () => {
                       </div>
                     )}
 
-                    {String(dAuction.status).toUpperCase() === "ENDED_WAITING_PAYMENT" && !isOwner && (
-                       <div className="w-full flex items-center justify-center gap-3 p-6 bg-black/30 border border-[#A68E4E]/30 rounded-2xl text-white/60 text-sm font-medium backdrop-blur-sm">
-                          <AlertCircle className="w-5 h-5 shrink-0 text-amber-400" />
-                          Aukcja zakończona. Jeśli to Ty wygrałeś, opłać zakup w panelu użytkownika.
-                       </div>
+                    {String(dAuction.status).toUpperCase() === "ENDED_WAITING_PAYMENT" && !isOwner && dAuction.isWinner && (
+                      <div className="flex flex-col gap-3">
+                        <div className="w-full flex items-center justify-center gap-3 p-5 bg-amber-500/10 border border-amber-500/40 rounded-2xl text-amber-200 text-sm font-medium backdrop-blur-sm">
+                          <Trophy className="w-5 h-5 shrink-0 text-[#A68E4E]" />
+                          Gratulacje! Wygrałeś tę aukcję. Opłać zakup, aby odblokować dane kontaktowe sprzedającego.
+                        </div>
+                        <Button
+                          onClick={startStripeCheckout}
+                          disabled={isCheckoutLoading}
+                          className="w-full py-4 rounded-2xl font-black uppercase tracking-wider text-xs bg-gradient-to-r from-[#A68E4E] via-amber-500 to-yellow-400 text-zinc-950 shadow-lg hover:scale-[1.01] border-0"
+                        >
+                          <CreditCard className="w-4 h-4 mr-2" />
+                          {isCheckoutLoading ? "Przetwarzanie..." : "Opłać wygraną aukcję (Stripe)"}
+                        </Button>
+                      </div>
                     )}
+
+                    {String(dAuction.status).toUpperCase() === "ENDED_WAITING_PAYMENT" && !isOwner && !dAuction.isWinner && (
+                      <div className="w-full flex items-center justify-center gap-3 p-6 bg-black/30 border border-[#A68E4E]/30 rounded-2xl text-white/60 text-sm font-medium backdrop-blur-sm">
+                        <AlertCircle className="w-5 h-5 shrink-0 text-amber-400" />
+                        Aukcja zakończona — oczekuje na płatność zwycięzcy.
+                      </div>
+                    )}
+
+                    {String(dAuction.status).toUpperCase() === "COMPLETED" && (
+                      <div className="w-full flex items-center justify-center gap-3 p-5 bg-emerald-500/10 border border-emerald-500/40 rounded-2xl text-emerald-300 text-sm font-medium backdrop-blur-sm">
+                        <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
+                        Aukcja została zakończona i opłacona.
+                      </div>
+                    )}
+
+                    {dAuction.canViewContact && (() => {
+                      const counterparty = isOwner
+                        ? dAuction.winner ??
+                          (dAuction.bids?.find((b) => b.bidder?.email || (b.bidder as any)?.phoneNumber)
+                            ?.bidder as any)
+                        : dAuction.seller;
+                      const roleLabel = isOwner ? "Dane kontaktowe kupującego" : "Dane kontaktowe sprzedającego";
+                      if (!counterparty) return null;
+                      const fullName = [counterparty.firstName, counterparty.lastName]
+                        .filter(Boolean)
+                        .join(" ")
+                        .trim();
+                      return (
+                        <div className="mt-4 p-5 rounded-2xl bg-black/40 border border-[#A68E4E]/45 space-y-2.5">
+                          <h4 className="text-xs font-black uppercase tracking-[0.18em] text-[#A68E4E] flex items-center gap-2">
+                            <User className="w-4 h-4" />
+                            {roleLabel}
+                          </h4>
+                          <div className="text-sm text-white/90 font-semibold">
+                            {fullName || counterparty.username || "Użytkownik"}
+                          </div>
+                          {counterparty.email && (
+                            <div className="flex items-center gap-2 text-xs text-white/80">
+                              <Mail className="w-3.5 h-3.5 text-[#A68E4E]" />
+                              <a href={`mailto:${counterparty.email}`} className="hover:text-[#A68E4E] underline-offset-2 hover:underline">
+                                {counterparty.email}
+                              </a>
+                            </div>
+                          )}
+                          {counterparty.phoneNumber && (
+                            <div className="flex items-center gap-2 text-xs text-white/80">
+                              <Phone className="w-3.5 h-3.5 text-[#A68E4E]" />
+                              <a href={`tel:${counterparty.phoneNumber}`} className="hover:text-[#A68E4E] underline-offset-2 hover:underline">
+                                {counterparty.phoneNumber}
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {((dAuction.status as string) === "ACTIVE" || dAuction.status === "active") && !isEnded && (
                       <div className="flex flex-col gap-3">
@@ -1416,41 +1524,40 @@ const AuctionDetail: React.FC = () => {
                               )}
                             </div>
 
-                            {/* Pigeon Performance & Vitality Radar Bar */}
-                            {isPigeon && (
-                              <div className="p-8 border-t-2 border-[#A68E4E]/40 bg-black/40 backdrop-blur-md space-y-4">
-                                <div className="flex items-center justify-between">
+                            {/* Extra Pigeon Anatomical Traits (real DB fields only) */}
+                            {isPigeon && (() => {
+                              const extraSpecs = [
+                                { label: "Równowaga", value: dAuction.pigeon?.balance },
+                                { label: "Plecy", value: dAuction.pigeon?.back },
+                                { label: "Siła widełek", value: dAuction.pigeon?.forkStrength },
+                                { label: "Ułożenie widełek", value: dAuction.pigeon?.forkAlignment },
+                                { label: "Skrzydła / Barki", value: dAuction.pigeon?.shoulders },
+                                { label: "Upierzenie", value: dAuction.pigeon?.feathers },
+                                { label: "Długość", value: dAuction.pigeon?.length },
+                              ].filter((s) => Boolean(s.value));
+                              if (extraSpecs.length === 0) return null;
+                              return (
+                                <div className="p-8 border-t-2 border-[#A68E4E]/40 bg-black/40 backdrop-blur-md space-y-4">
                                   <h4 className="text-[#A68E4E] text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
                                     <Zap className="w-4 h-4 text-[#A68E4E]" />
-                                    Profil Zdolności Lotowych & Genetyki
+                                    Szczegółowa charakterystyka hodowlana
                                   </h4>
-                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#A68E4E]/20 text-[#A68E4E] border border-[#A68E4E]/40 uppercase tracking-widest shadow-[0_0_10px_rgba(166,142,78,0.3)]">Klasa S+</span>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                  {[
-                                    { label: "Witalność & Kondycja", pct: 98 },
-                                    { label: "Elastyczność Skrzydeł", pct: 95 },
-                                    { label: "Gęstość & Sprężystość Mięśni", pct: 94 },
-                                    { label: "Instynkt Nawigacyjny", pct: 99 },
-                                  ].map((stat, sIdx) => (
-                                    <div key={sIdx} className="space-y-1.5">
-                                      <div className="flex justify-between text-xs font-bold text-white/90">
-                                        <span>{stat.label}</span>
-                                        <span className="text-[#A68E4E] font-black">{stat.pct}%</span>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                    {extraSpecs.map((spec) => (
+                                      <div
+                                        key={spec.label}
+                                        className="p-3 rounded-xl bg-black/40 border border-[#A68E4E]/25"
+                                      >
+                                        <p className="text-[10px] text-[#A68E4E] uppercase tracking-widest font-bold mb-1">
+                                          {spec.label}
+                                        </p>
+                                        <p className="text-xs text-white font-semibold">{spec.value}</p>
                                       </div>
-                                      <div className="h-2 w-full rounded-full bg-black/60 overflow-hidden p-0.5 border border-[#A68E4E]/40">
-                                        <motion.div
-                                          initial={{ width: 0 }}
-                                          animate={{ width: `${stat.pct}%` }}
-                                          transition={{ duration: 1, delay: sIdx * 0.1 }}
-                                          className="h-full rounded-full bg-[#A68E4E] shadow-[0_0_12px_rgba(166,142,78,0.5)]"
-                                        />
-                                      </div>
-                                    </div>
-                                  ))}
+                                    ))}
+                                  </div>
                                 </div>
-                              </div>
-                            )}
+                              );
+                            })()}
 
                             {/* PIPA-Style DNA Certificate & Lineage Guarantee Showcase */}
                             {isPigeon && (

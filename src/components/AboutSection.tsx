@@ -25,23 +25,34 @@ const FeatureCard = React.memo(
       damping: 22,
     });
 
+    const rafRef = useRef<number | null>(null);
     const handleMouseMove = useCallback(
       (e: React.MouseEvent<HTMLDivElement>) => {
-        if (!cardRef.current) return;
-        const rect = cardRef.current.getBoundingClientRect();
-        const x = (e.clientX - rect.left) / rect.width - 0.5;
-        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        if (rafRef.current !== null || !cardRef.current) return;
+        const clientX = e.clientX;
+        const clientY = e.clientY;
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = null;
+          if (!cardRef.current) return;
+          const rect = cardRef.current.getBoundingClientRect();
+          const x = (clientX - rect.left) / rect.width - 0.5;
+          const y = (clientY - rect.top) / rect.height - 0.5;
 
-        cardRef.current.style.setProperty("--mouse-x", `${(x + 0.5) * 100}%`);
-        cardRef.current.style.setProperty("--mouse-y", `${(y + 0.5) * 100}%`);
+          cardRef.current.style.setProperty("--mouse-x", `${(x + 0.5) * 100}%`);
+          cardRef.current.style.setProperty("--mouse-y", `${(y + 0.5) * 100}%`);
 
-        mouseX.set(x);
-        mouseY.set(y);
+          mouseX.set(x);
+          mouseY.set(y);
+        });
       },
       [mouseX, mouseY],
     );
 
     const handleMouseLeave = useCallback(() => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       mouseX.set(0);
       mouseY.set(0);
     }, [mouseX, mouseY]);

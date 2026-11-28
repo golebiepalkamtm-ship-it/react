@@ -30,7 +30,7 @@ const EditAuctionModal: React.FC<EditAuctionModalProps> = ({ isOpen, onClose, au
     try {
       await onSave({
         currentPrice: Number(currentPrice),
-        buyNowPrice: buyNowPrice ? Number(buyNowPrice) : undefined,
+        ...(buyNowPrice ? { buyNowPrice: Number(buyNowPrice) } : {}),
         endTime: new Date(endTime).toISOString(),
       });
       onClose();

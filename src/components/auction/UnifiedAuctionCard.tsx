@@ -27,6 +27,9 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { FileText } from "lucide-react"; // for pedigree
+import { useAuth } from "@/contexts/AuthContext";
+import { auctionService } from "@/services/auctionService";
+import { toast } from "@/hooks/use-toast";
 
 const AuctionImage = memo(
   ({
@@ -91,6 +94,7 @@ type UnifiedAuctionCardProps = {
   highlight?: boolean | undefined;
   nowMs?: number | undefined;
   status?: "ACTIVE" | "ENDED" | "UPCOMING" | string | undefined;
+  isWatched?: boolean | undefined;
 };
 
 const formatNumber = (value?: number, suffix = "zł") => {
@@ -118,9 +122,16 @@ export const UnifiedAuctionCard = memo(
     nowMs,
     viewsCount = 0,
     status,
+    isWatched = false,
   }: UnifiedAuctionCardProps) => {
     const navigate = useNavigate();
-    const [isLiked, setIsLiked] = useState(false);
+    const { session } = useAuth();
+    const [isLiked, setIsLiked] = useState(Boolean(isWatched));
+    const [isWatchBusy, setIsWatchBusy] = useState(false);
+
+    useEffect(() => {
+      setIsLiked(Boolean(isWatched));
+    }, [isWatched]);
 
     // Use passed nowMs for stable, low-frequency updates (e.g. every minute)
     // avoiding 1Hz re-renders of the entire card
@@ -419,11 +430,35 @@ export const UnifiedAuctionCard = memo(
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={(e) => {
+                disabled={isWatchBusy}
+                onClick={async (e) => {
                   e.stopPropagation();
-                  setIsLiked(!isLiked);
+                  const token = session?.access_token;
+                  if (!token) {
+                    navigate(`/auth?mode=login&callbackUrl=${encodeURIComponent(`/auctions/${id}`)}`);
+                    return;
+                  }
+                  const next = !isLiked;
+                  setIsLiked(next);
+                  setIsWatchBusy(true);
+                  try {
+                    const res = next
+                      ? await auctionService.addToWatchlist(id, token)
+                      : await auctionService.removeFromWatchlist(id, token);
+                    setIsLiked(Boolean(res.watched));
+                  } catch {
+                    setIsLiked(!next);
+                    toast({
+                      title: "Błąd",
+                      description: "Nie udało się zaktualizować obserwowanych.",
+                      variant: "destructive",
+                    });
+                  } finally {
+                    setIsWatchBusy(false);
+                  }
                 }}
-                className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 backdrop-blur-md border border-white/10 transition-all hover:scale-110 hover:bg-black/70 active:scale-95 cursor-pointer"
+                aria-label={isLiked ? "Usuń tę aukcję z obserwowanych" : "Zapisz tę aukcję do obserwowanych"}
+                className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 backdrop-blur-md border border-white/10 transition-all hover:scale-110 hover:bg-black/70 active:scale-95 cursor-pointer disabled:opacity-60"
               >
                 <Heart
                   className={`h-4 w-4 transition-all duration-300 ${isLiked ? "fill-red-500 text-red-500 scale-110" : "text-white/70 hover:text-white"}`}
@@ -505,7 +540,7 @@ export const UnifiedAuctionCard = memo(
               
               {/* Quick actions line */}
               <Link 
-                to={`/auctions/${id}/pedigree`}
+                to={`/auctions/${id}#pedigree`}
                 onClick={(e) => e.stopPropagation()}
                 className="ml-auto text-[10px] uppercase font-bold tracking-wider text-[#A68E4E] flex items-center gap-1 hover:text-white transition-colors"
               >

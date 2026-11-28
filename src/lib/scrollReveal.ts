@@ -28,7 +28,8 @@ interface ScrubRevealOptions {
  * na niedokończoną i „pływającą”. Teraz każdy element raz, krótko (0.7 s)
  * wjeżdża na miejsce i zostaje – treść jest zawsze w pełni czytelna.
  *
- * Przy prefers-reduced-motion elementy są po prostu widoczne, bez ruchu.
+ * Gra także przy prefers-reduced-motion (jak hero) – używane tylko na stronie
+ * głównej, gdzie animacje wejścia są częścią projektu.
  */
 export const scrubReveal = (
   targets: RevealTarget | RevealTarget[],
@@ -45,11 +46,9 @@ export const scrubReveal = (
   );
   if (!list.length) return;
 
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
   // Ruch ograniczony do kilkudziesięciu pikseli – większe wartości z wywołań
   // dawały efekt „wlatywania” całych bloków.
-  const clamp = (v: number) => Math.max(-32, Math.min(32, v));
+  const clamp = (v: number) => Math.max(-40, Math.min(40, v));
 
   gsap.fromTo(
     list,
@@ -59,8 +58,9 @@ export const scrubReveal = (
       y: 0,
       x: 0,
       scale: 1,
-      duration: 0.7,
-      ease: "power3.out",
+      // Dłuższe, miękko wygasające wejście – pasuje do wolnego scrolla.
+      duration: 1.1,
+      ease: "expo.out",
       stagger,
       overwrite: "auto",
       clearProps: "transform",

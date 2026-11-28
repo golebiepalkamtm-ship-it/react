@@ -157,7 +157,7 @@ export const createStaggerConfig = (options: {
     amount: options.amount ?? 0.8,
     from: options.from ?? 'start',
     ease: options.ease ?? 'power2.inOut',
-    grid: options.grid,
+    ...(options.grid !== undefined ? { grid: options.grid } : {}),
   };
 };
 

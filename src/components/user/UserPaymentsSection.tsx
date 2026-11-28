@@ -9,11 +9,16 @@ import {
   RefreshCw,
   Receipt,
   ArrowUpRight,
+  PackageCheck,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { useState } from "react";
 import { usePaymentHistory } from "@/hooks/usePaymentHistory";
+import { useAuth } from "@/contexts/AuthContext";
+import { paymentService, type PaymentHistoryItem } from "@/services/paymentService";
+import { SellerPayoutsSection } from "@/components/user/SellerPayoutsSection";
 
-// Statusy zwracane przez API (PaymentStatus): INITIATED, PENDING, SUCCEEDED, FAILED, CANCELLED
+// Statusy zwracane przez API (PaymentStatus): INITIATED, PENDING, SUCCEEDED, FAILED, CANCELLED, REFUNDED
 const PAID_STATUSES = ["SUCCEEDED", "PAID", "COMPLETED"];
 
 const STATUS_CONFIG: Record<
@@ -62,7 +67,20 @@ const STATUS_CONFIG: Record<
     bg: "bg-white/5 border border-white/10",
     icon: <AlertCircle className="w-3.5 h-3.5" />,
   },
+  REFUNDED: {
+    label: "Zwrócono",
+    color: "text-purple-300",
+    bg: "bg-purple-500/10 border border-purple-500/25",
+    icon: <RefreshCw className="w-3.5 h-3.5" />,
+  },
 };
+
+/** Zakup, przy którym kupujący może potwierdzić odbiór ptaka. */
+const awaitsReceipt = (p: PaymentHistoryItem) =>
+  (p.type === "BUY_NOW" || p.type === "WON_AUCTION") &&
+  p.status === "SUCCEEDED" &&
+  !p.receiptConfirmedAt &&
+  (p.payoutStatus === "HELD" || p.payoutStatus === "ON_HOLD");
 
 const TYPE_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
   BUY_NOW: { label: "Kup teraz", icon: <CreditCard className="w-3.5 h-3.5" /> },
@@ -78,6 +96,30 @@ const formatPln = (amount: number) =>
 
 export function UserPaymentsSection() {
   const { payments, loading, error, refresh } = usePaymentHistory();
+  const { session } = useAuth();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  const confirmReceipt = async (p: PaymentHistoryItem) => {
+    if (!session?.access_token) return;
+    if (
+      !window.confirm(
+        "Potwierdzasz, że gołąb dotarł i wszystko się zgadza? Sprzedający od razu dostanie wypłatę – potem zwrot przez portal nie będzie już automatyczny.",
+      )
+    ) {
+      return;
+    }
+    setConfirming(p.id);
+    setReceiptError(null);
+    try {
+      await paymentService.confirmReceipt(p.auctionId, session.access_token);
+      await refresh();
+    } catch (err) {
+      setReceiptError(err instanceof Error ? err.message : "Nie udało się potwierdzić odbioru.");
+    } finally {
+      setConfirming(null);
+    }
+  };
 
   const totalPaid = payments
     .filter((p) => PAID_STATUSES.includes(p.status))
@@ -207,6 +249,28 @@ export function UserPaymentsSection() {
                     <p className="text-white/40 text-xs mt-0.5">
                       {tc.label} · {new Date(p.createdAt).toLocaleDateString("pl-PL")}
                     </p>
+                    {awaitsReceipt(p) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => confirmReceipt(p)}
+                          disabled={confirming === p.id}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#A68E4E] text-black text-[11px] font-bold hover:bg-[#b89e5c] disabled:opacity-60"
+                        >
+                          <PackageCheck className="w-3.5 h-3.5" />
+                          {confirming === p.id ? "Potwierdzam…" : "Potwierdź odbiór"}
+                        </button>
+                        {p.payoutReleaseAt && (
+                          <span className="text-[11px] text-white/40">
+                            albo automatycznie{" "}
+                            {new Date(p.payoutReleaseAt).toLocaleDateString("pl-PL")}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {p.receiptConfirmedAt && (
+                      <p className="text-[11px] text-emerald-300/80 mt-1">Odbiór potwierdzony</p>
+                    )}
                   </div>
 
                   {/* Status + amount */}
@@ -226,7 +290,14 @@ export function UserPaymentsSection() {
             })}
           </ul>
         )}
+        {receiptError && (
+          <p className="px-5 py-3 text-xs text-red-400 border-t border-[#A68E4E]/10">
+            {receiptError}
+          </p>
+        )}
       </div>
+
+      <SellerPayoutsSection />
     </div>
   );
 }

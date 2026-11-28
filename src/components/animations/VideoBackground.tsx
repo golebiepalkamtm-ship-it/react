@@ -177,7 +177,7 @@ export const VideoReveal = ({
       right: { clipPath: 'inset(0% 100% 0% 0%)' },
     };
 
-    gsap.set(video, directions[revealDirection]);
+    gsap.set(video, directions[revealDirection] ?? { clipPath: 'inset(100% 0% 0% 0%)' });
 
     const tl = gsap.timeline({
       scrollTrigger: {

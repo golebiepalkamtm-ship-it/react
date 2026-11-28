@@ -86,6 +86,16 @@ export const useAuctionForm = ({
       return false;
     }
 
+    if (isBidding && (!formData.startingPrice || Number(formData.startingPrice) <= 0)) {
+      setError("Podaj prawidłową cenę wywoławczą.");
+      return false;
+    }
+
+    if (isBuyNow && (!formData.buyNowPrice || Number(formData.buyNowPrice) <= 0)) {
+      setError("Podaj prawidłową cenę Kup Teraz.");
+      return false;
+    }
+
     if (category === "pigeons" && !formData.pigeon?.ringNumber) {
       setError("Podaj numer obrączki gołębia.");
       return false;
@@ -126,7 +136,7 @@ export const useAuctionForm = ({
       if (!Number.isNaN(hours)) endTime.setHours(endTime.getHours() + hours);
 
       const hasBuyNow = Boolean(
-        formData.buyNowPrice && Number(formData.buyNowPrice) > 0,
+        isBuyNow && formData.buyNowPrice && Number(formData.buyNowPrice) > 0,
       );
 
       const request: CreateAuctionRequest = {

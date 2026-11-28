@@ -103,9 +103,9 @@ interface ModalContextType {
   onClose: () => void;
   config: typeof contextConfig.auction;
   size: 'sm' | 'md' | 'lg' | 'xl' | 'full';
-  progressPercent?: number;
-  loadingMessage?: string;
-  successMessage?: string;
+  progressPercent?: number | undefined;
+  loadingMessage?: string | undefined;
+  successMessage?: string | undefined;
 }
 
 const ModalContext = React.createContext<ModalContextType | null>(null);
@@ -125,10 +125,10 @@ const useModalContext = () => {
 interface ModalRootProps {
   isOpen: boolean;
   onClose: () => void;
-  context?: ModalContext;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
-  isClosable?: boolean;
-  preventClose?: boolean;
+  context?: ModalContext | undefined;
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full' | undefined;
+  isClosable?: boolean | undefined;
+  preventClose?: boolean | undefined;
   children: React.ReactNode;
 }
 

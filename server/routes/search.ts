@@ -1,14 +1,14 @@
 import express, { type Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
-import { validate } from '../middleware/validation.js';
+import { validate, validateQuery } from '../middleware/validation.js';
 import { advancedSearchSchema, savedSearchSchema } from '../schemas/searchSchemas.js';
 import AdvancedSearchService from '../services/AdvancedSearchService.js';
 
 const router: Router = express.Router();
 
 // Advanced search endpoint
-router.get('/advanced', validate(advancedSearchSchema), async (req: AuthenticatedRequest, res) => {
+router.get('/advanced', validateQuery(advancedSearchSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const filters = req.query;
     const page = parseInt(filters.page as string) || 1;

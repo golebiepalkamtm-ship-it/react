@@ -124,16 +124,16 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   }, [dismiss]);
 
   const success = useCallback((title: string, message?: string) => 
-    toast({ type: 'success', title, message }), [toast]);
+    toast({ type: 'success', title, ...(message !== undefined ? { message } : {}) }), [toast]);
   
   const error = useCallback((title: string, message?: string) => 
-    toast({ type: 'error', title, message }), [toast]);
+    toast({ type: 'error', title, ...(message !== undefined ? { message } : {}) }), [toast]);
   
   const warning = useCallback((title: string, message?: string) => 
-    toast({ type: 'warning', title, message }), [toast]);
+    toast({ type: 'warning', title, ...(message !== undefined ? { message } : {}) }), [toast]);
   
   const info = useCallback((title: string, message?: string) => 
-    toast({ type: 'info', title, message }), [toast]);
+    toast({ type: 'info', title, ...(message !== undefined ? { message } : {}) }), [toast]);
 
   const dismissAll = useCallback(() => {
     setToasts([]);

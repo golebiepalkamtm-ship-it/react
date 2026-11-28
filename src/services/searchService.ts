@@ -127,9 +127,11 @@ export const searchService = {
     for (const [key, value] of urlParams.entries()) {
       // Handle nested objects like age[min]
       if (key.includes('[') && key.includes(']')) {
-        const [mainKey, subKey] = key.split(/[\\[\\]]/).filter(Boolean);
-        if (!filters[mainKey]) filters[mainKey] = {};
-        filters[mainKey][subKey] = value;
+        const [mainKey, subKey] = key.split(/[[\]]/).filter(Boolean);
+        if (mainKey && subKey) {
+          if (!filters[mainKey]) filters[mainKey] = {};
+          filters[mainKey][subKey] = value;
+        }
       } else {
         filters[key] = value;
       }

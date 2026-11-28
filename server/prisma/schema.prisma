@@ -267,6 +267,7 @@ model Review {
   reviewerId String   @map("reviewer_id") @db.Uuid
   revieweeId String   @map("reviewee_id") @db.Uuid
   rating     Int
+  comment    String?
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamp(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
   auction    Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
@@ -310,12 +311,25 @@ model Payment {
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
   provider    PaymentProvider?
-  auction     Auction          @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  /// Rozliczenie sprzedaży: prowizja platformy i kwota dla sprzedającego
+  commissionAmount   Decimal?  @map("commission_amount") @db.Decimal(12, 2)
+  sellerPayout       Decimal?  @map("seller_payout") @db.Decimal(12, 2)
+  stripeChargeId     String?   @map("stripe_charge_id")
+  /// HELD | RELEASING | RELEASED | ON_HOLD | CANCELLED | NOT_APPLICABLE
+  payoutStatus       String?   @map("payout_status")
+  payoutReleaseAt    DateTime? @map("payout_release_at") @db.Timestamptz(6)
+  payoutReleasedAt   DateTime? @map("payout_released_at") @db.Timestamptz(6)
+  payoutTransferId   String?   @map("payout_transfer_id")
+  receiptConfirmedAt DateTime? @map("receipt_confirmed_at") @db.Timestamptz(6)
+  refundedAmount     Decimal?  @map("refunded_amount") @db.Decimal(12, 2)
+  auction     Auction          @relation(fields: [auctionId], references: [id], onDelete: Restrict)
   user        User?            @relation(fields: [userId], references: [id])
 
   @@index([auctionId])
   @@index([userId])
   @@index([status])
+  @@index([stripeChargeId])
+  @@index([externalId])
   @@map("payments")
 }
 
@@ -359,6 +373,21 @@ model PageView {
   @@index([path])
   @@index([createdAt])
   @@map("page_views")
+}
+
+model PlatformSetting {
+  id          String   @id
+  registration Boolean @default(true)
+  emailVerify Boolean  @default(true) @map("email_verify")
+  push        Boolean  @default(true)
+  maintenance Boolean  @default(false)
+  commission  Decimal  @default(10) @db.Decimal(5, 2)
+  minBid      Int      @default(50) @map("min_bid")
+  maxAuctions Int      @default(10) @map("max_auctions")
+  stripeMode  String   @default("test") @map("stripe_mode")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("platform_settings")
 }
 
 enum AuctionStatus {
@@ -408,6 +437,7 @@ enum PaymentStatus {
   SUCCEEDED
   FAILED
   CANCELLED
+  REFUNDED
 }
 
 enum PaymentProvider {

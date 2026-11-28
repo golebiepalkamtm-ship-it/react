@@ -210,10 +210,21 @@ export const UnifiedAuctionForm: React.FC<UnifiedAuctionFormProps> = ({
         setError("Uzupełnij opis przedmiotu przed przejściem do kolejnego kroku.");
         return false;
       }
+      if (!isBidding && !isBuyNow) {
+        setError("Wybierz co najmniej jedną opcję sprzedaży (Licytacja lub Kup Teraz).");
+        return false;
+      }
       if (isBidding) {
         const startPrice = Number(formData.startingPrice);
         if (isNaN(startPrice) || startPrice <= 0) {
           setError("Podaj prawidłową cenę wywoławczą licytacji (większą od 0 PLN).");
+          return false;
+        }
+      }
+      if (isBuyNow) {
+        const buyNowVal = Number(formData.buyNowPrice);
+        if (isNaN(buyNowVal) || buyNowVal <= 0) {
+          setError("Podaj prawidłową cenę Kup Teraz (większą od 0 PLN).");
           return false;
         }
       }
@@ -320,7 +331,11 @@ export const UnifiedAuctionForm: React.FC<UnifiedAuctionFormProps> = ({
                 highlighted={isBidding}
                 onClick={() => {
                   if (error) setError(null);
-                  setIsBidding(!isBidding);
+                  const next = !isBidding;
+                  setIsBidding(next);
+                  if (!next) {
+                    setFormData({ ...formData, startingPrice: undefined });
+                  }
                 }}
                 onChange={() => {}}
                 className="mt-4"
@@ -354,7 +369,11 @@ export const UnifiedAuctionForm: React.FC<UnifiedAuctionFormProps> = ({
                 highlighted={isBuyNow}
                 onClick={() => {
                   if (error) setError(null);
-                  setIsBuyNow(!isBuyNow);
+                  const next = !isBuyNow;
+                  setIsBuyNow(next);
+                  if (!next) {
+                    setFormData({ ...formData, buyNowPrice: undefined });
+                  }
                 }}
                 onChange={() => {}}
                 className="mt-4"
@@ -695,6 +714,16 @@ export const UnifiedAuctionForm: React.FC<UnifiedAuctionFormProps> = ({
       </div>
 
       <AnimatePresence mode="wait">{renderCurrentStep()}</AnimatePresence>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs font-medium"
+        >
+          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="flex gap-4 pt-2">
         {currentStep > 1 ? (

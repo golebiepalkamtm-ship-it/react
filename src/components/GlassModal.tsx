@@ -133,11 +133,11 @@ const GlassModal: React.FC<GlassModalProps> = ({ open, onClose, headerImage, tit
                 const idx = focusable.indexOf(document.activeElement as HTMLElement);
                 if (e.shiftKey) {
                   const prev = idx <= 0 ? focusable.length - 1 : idx - 1;
-                  focusable[prev].focus();
+                  focusable[prev]?.focus();
                   e.preventDefault();
                 } else {
                   const next = idx === -1 || idx === focusable.length - 1 ? 0 : idx + 1;
-                  focusable[next].focus();
+                  focusable[next]?.focus();
                   e.preventDefault();
                 }
               }}

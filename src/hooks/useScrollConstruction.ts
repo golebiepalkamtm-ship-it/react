@@ -55,7 +55,7 @@ export const useSVGDrawing = (
             start: config.start || 'top 80%',
             end: config.end || 'top 20%',
             scrub: config.scrub !== undefined ? config.scrub : 1,
-            markers: config.markers,
+            ...(config.markers !== undefined ? { markers: config.markers } : {}),
           },
         });
       });
@@ -112,7 +112,7 @@ export const useTextConstruction = (
           start: config.start || 'top 75%',
           end: config.end || 'top 25%',
           scrub: config.scrub !== undefined ? config.scrub : 0.5,
-          markers: config.markers,
+          ...(config.markers !== undefined ? { markers: config.markers } : {}),
         },
       });
     }, element);
@@ -171,7 +171,7 @@ export const useClipPathReveal = (
             start: config.start || 'top 80%',
             end: config.end || 'top 30%',
             scrub: config.scrub !== undefined ? config.scrub : 1,
-            markers: config.markers,
+            ...(config.markers !== undefined ? { markers: config.markers } : {}),
           },
         }
       );
@@ -213,7 +213,7 @@ export const useImageConstruction = (
             start: config.start || 'top 80%',
             end: config.end || 'top 20%',
             scrub: config.scrub !== undefined ? config.scrub : 1.5,
-            markers: config.markers,
+            ...(config.markers !== undefined ? { markers: config.markers } : {}),
           },
         }
       );
@@ -229,7 +229,13 @@ export const useImageConstruction = (
  */
 export const useCounterConstruction = (
   counterRef: RefObject<HTMLElement | null>,
-  config: ConstructionConfig & { start: number; end: number; suffix?: string }
+  config: Omit<ConstructionConfig, 'start' | 'end'> & {
+    start: number;
+    end: number;
+    scrollStart?: string;
+    scrollEnd?: string;
+    suffix?: string;
+  }
 ) => {
   useEffect(() => {
     const element = counterRef.current;
@@ -245,10 +251,10 @@ export const useCounterConstruction = (
         ease: 'none',
         scrollTrigger: {
           trigger: trigger,
-          start: config.start || 'top 75%',
-          end: config.end || 'top 25%',
+          start: config.scrollStart || 'top 75%',
+          end: config.scrollEnd || 'top 25%',
           scrub: config.scrub !== undefined ? config.scrub : 1,
-          markers: config.markers,
+          ...(config.markers !== undefined ? { markers: config.markers } : {}),
           onUpdate: () => {
             element.textContent = Math.round(counter.value) + (config.suffix || '');
           },
@@ -298,7 +304,7 @@ export const useStaggerConstruction = (
             start: config.start || 'top 80%',
             end: config.end || 'top 20%',
             scrub: config.scrub !== undefined ? config.scrub : 1,
-            markers: config.markers,
+            ...(config.markers !== undefined ? { markers: config.markers } : {}),
           },
         }
       );

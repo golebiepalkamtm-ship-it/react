@@ -50,9 +50,9 @@ interface NotificationItemProps {
   id: string;
   type: string;
   title: string;
-  message?: string;
-  action?: { label: string; onClick: () => void };
-  count?: number;
+  message?: string | undefined;
+  action?: { label: string; onClick: () => void } | undefined;
+  count?: number | undefined;
   onDismiss: (id: string) => void;
 }
 

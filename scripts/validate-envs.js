@@ -1,10 +1,8 @@
 const required = [
-  'NEXT_PUBLIC_SUPABASE_URL',
-  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+  'VITE_SUPABASE_URL',
+  'VITE_SUPABASE_ANON_KEY',
   'SUPABASE_SERVICE_ROLE_KEY',
   'DATABASE_URL',
-  'RAILWAY_STATIC_URL',
-  'OTEL_EXPORTER_OTLP_ENDPOINT'
 ];
 const missing = required.filter(k => !process.env[k]);
 if (missing.length) {
